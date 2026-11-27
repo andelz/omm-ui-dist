@@ -1,5 +1,7 @@
+// Type roles. Sizes are rem so they never compound when roles nest (muted text
+// inside muted text, a list inside a dialog); the root size alone sets the scale.
 :root {
-    --font-base-size: 1em;
+    --font-base-size: 1rem;
     --scale-ratio: 1.25;
 
     --h4: var(--font-base-size);
@@ -8,39 +10,75 @@
     --h1: calc(var(--h2) * var(--scale-ratio));
 
     --omm-font-size: var(--font-base-size);
+    --omm-font-size-xl: calc(var(--font-base-size) * 2);
+    --omm-font-size-l: calc(var(--font-base-size) * 1.125);
     --omm-font-size-muted: calc(var(--font-base-size) * 0.875);
     --omm-font-size-tiny: calc(var(--font-base-size) * 0.75);
 
+    --omm-font-weight-medium: 500;
+    --omm-font-weight-strong: 600;
+
     // Override in the consuming app to change the UI font globally.
     --omm-font-family: "Google Sans Code", monospace;
-    --omm-font-monospace: normal 400 var(--font-base-size) "Google Sans Code", monospace;
+    // Data: file names, sizes, dates, codes, keys.
+    --omm-font-mono: "Google Sans Code", ui-monospace, monospace;
+    --omm-font-monospace: normal 400 var(--font-base-size) var(--omm-font-mono);
 }
 
-* {
+html {
     font-family: var(--omm-font-family);
-    font-size: var(--omm-font-size);
+    font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select,
+textarea,
+optgroup {
+    font: inherit;
+}
+
+code,
+kbd,
+samp,
+pre {
+    font-family: var(--omm-font-mono);
+    font-size: 1em;
+}
+
+b,
+strong {
+    font-weight: var(--omm-font-weight-strong);
 }
 
 p {
     max-width: 50ch;
+    text-wrap: pretty;
 
     &.muted {
         color: var(--omm-text-muted);
     }
 }
 
+h1,
+h2,
+h3,
+h4 {
+    font-weight: var(--omm-font-weight-medium);
+    line-height: 1.2;
+    text-wrap: balance;
+}
 h1 {
     font-size: var(--h1);
-    font-weight: normal;
 }
 h2 {
     font-size: var(--h2);
-    font-weight: normal;
 }
 h3 {
     font-size: var(--h3);
-    font-weight: normal;
 }
+// Body-sized, so weight is the only thing that marks it as a heading.
 h4 {
     font-size: var(--h4);
+    font-weight: var(--omm-font-weight-strong);
 }

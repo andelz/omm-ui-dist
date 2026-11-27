@@ -57,7 +57,7 @@ then, in the app's global stylesheet:
 @use 'omm-ui/styles/omm-ui';
 ```
 
-`omm-ui.scss` pulls in the design tokens, typography, form, dialog, toast,
+`omm-ui.scss` pulls in the design tokens, typography, form, dialog,
 tooltip, pane, scrollbar, aria and responsive partials. Individual partials can
 be used on their own — `@use 'omm-ui/styles/tokens'` — when an app only needs the
 custom properties.

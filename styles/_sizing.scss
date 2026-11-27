@@ -23,9 +23,6 @@
 
 @media (pointer: coarse) {
     :root {
-        // The UI font is a narrow monospace and reads small at 16px on phones.
-        --font-base-size: 1.0625em;
-
         --omm-icon-size-xs: 16px;
         --omm-icon-size-sm: 20px;
         --omm-icon-size-md: 24px;

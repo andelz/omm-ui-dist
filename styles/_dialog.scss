@@ -16,6 +16,20 @@ dialog:not(.transparent) {
     min-width: min(40ch, 90vw);
     max-width: 90vw;
 
+    // Centered modals live in the top layer, so `app-root`'s safe-area padding
+    // doesn't reach them either. Center them within the safe area instead of
+    // the whole viewport and cap their height to it — otherwise a tall dialog
+    // (e.g. once the keyboard shrinks the viewport) slides under the status bar.
+    // Sheets and dropdowns place themselves; full-height dialogs (cover,
+    // fullscreen) pad themselves instead — an inset box shorter than their
+    // height makes the browser center them, pushing the bottom off-screen
+    // (under the keyboard, or the gesture bar).
+    &:not(.fullscreen, .cover, .bottom-sheet, .select-dropdown) {
+        inset: var(--omm-safe-area-top) var(--omm-safe-area-right) var(--omm-safe-area-bottom)
+            var(--omm-safe-area-left);
+        max-height: calc(100% - var(--omm-safe-area-top) - var(--omm-safe-area-bottom) - 2em - 6px);
+    }
+
     form.confirm-dialog {
         main {
             padding-block: var(--omm-spacing);
@@ -183,6 +197,16 @@ dialog:not(.transparent) {
         }
     }
 
+    // A dialog's own action bar (done/cancel; a modal sits above the app's bar).
+    // Room above for the primary action that floats on its top edge, and none
+    // of the page-surface glow the app's bar fades content out with.
+    omm-action-bar {
+        flex: 0 0 auto;
+        margin-block-start: calc(var(--omm-action-bar-fab-size) / 2);
+        background: none;
+        box-shadow: none;
+    }
+
     footer {
         flex: 0 0 auto;
         display: flex;
@@ -229,7 +253,7 @@ dialog.transparent {
     max-height: 11rem;
     border-radius: 0.5rem;
     background-color: var(--omm-surface);
-    font-size: 0.9rem;
+    font-size: var(--omm-font-size-muted);
 }
 [popover] {
     background-color: var(--omm-surface);

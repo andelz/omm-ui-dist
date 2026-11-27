@@ -1,32 +1,45 @@
-// Tooltip rendered in the browser top layer via the Popover API and positioned
-// natively with CSS Anchor Positioning. Living in the top layer means it is never
-// clipped by an `overflow: hidden` / transformed ancestor. The directive
-// ([ommTooltip]) creates the <tool-tip> element, links it to its trigger with a
-// named anchor, and toggles it on hover/focus. Browsers without these APIs never
-// get a <tool-tip> element — the directive falls back to the native `title`.
-tool-tip {
-  --_gap: 8px;
+// Tooltip shared by every [ommTooltip] trigger (see directives/tooltip.ts).
+//
+// There is one <tool-tip> element, rendered in the browser top layer via the
+// Popover API, so it is never clipped by an `overflow: hidden` or transformed
+// ancestor. The directive places it with `translate` and sizes it with `width`
+// and `height`; all three run on a spring, so when the pointer moves on to
+// another trigger the tooltip travels and reshapes instead of popping up anew.
+// The text slides out the way the tooltip leaves and in the way it arrives.
+// Browsers without the Popover API never get a <tool-tip> element: the
+// directive falls back to the native `title`.
+//
+// `tool-tip[popover]` outranks the generic `[popover]` rule in _dialog.scss.
+
+tool-tip[popover] {
   --_bg: var(--omm-surface-inverted);
   --_color: var(--omm-on-surface-inverted);
   --_shadow-alpha: 50%;
 
   // Reset the UA popover box (default is centered with `inset: 0; margin: auto`).
+  // Position and size come from the directive.
   position: fixed;
-  inset: auto;
-  margin: var(--_gap);
+  inset: 0 auto auto 0;
+  margin: 0;
   border: 0;
+  overflow: hidden;
+  box-sizing: border-box;
   padding: 0.5ch 1ch;
-  overflow: visible;
 
-  inline-size: max-content;
-  max-inline-size: 25ch;
+  // Text, inherited by the labels and the measuring span alike.
+  font-size: var(--omm-font-size-muted);
+  font-weight: normal;
+  line-height: 1.3;
   text-align: center;
   // Honour explicit newlines in the tooltip text so a caller can give a headline
   // plus detail lines. Space runs still collapse exactly as with `normal`.
   white-space: pre-line;
-  font-size: 0.85rem;
-  font-weight: normal;
-  line-height: initial;
+
+  &[data-side='left'],
+  &[data-side='right'] {
+    text-align: start;
+  }
+
   border-radius: var(--omm-corner-s);
   background: var(--_bg);
   color: var(--_color);
@@ -37,46 +50,111 @@ tool-tip {
     drop-shadow(0 3px 3px hsl(0 0% 0% / var(--_shadow-alpha)))
     drop-shadow(0 12px 12px hsl(0 0% 0% / var(--_shadow-alpha)));
 
-  // Fade in/out across the popover display + top-layer (overlay) toggle.
+  // Grows out of the trigger's side.
+  transform-origin: 50% 100%;
+  &[data-side='bottom'] {
+    transform-origin: 50% 0;
+  }
+  &[data-side='left'] {
+    transform-origin: 100% 50%;
+  }
+  &[data-side='right'] {
+    transform-origin: 0 50%;
+  }
+
   opacity: 0;
+  scale: 0.9;
   transition:
-    opacity 0.2s ease,
+    opacity 0.15s ease,
+    scale var(--omm-spring-settle),
+    translate var(--omm-spring-move),
+    width var(--omm-spring-move),
+    height var(--omm-spring-move),
     overlay 0.2s ease allow-discrete,
     display 0.2s ease allow-discrete;
 
   &:popover-open {
     opacity: 1;
+    scale: 1;
   }
 
   @starting-style {
     &:popover-open {
       opacity: 0;
+      scale: 0.9;
     }
   }
 
-  // top / block-start (and the default, no attribute): above the trigger.
-  &:is([tip-position="top"], [tip-position="block-start"], :not([tip-position])) {
-    position-area: block-start;
-    position-try-fallbacks: flip-block;
+  // Appearing: the directive lands the tooltip on its trigger without travel.
+  &.snap {
+    transition-property: opacity, scale, overlay, display;
   }
+}
 
-  // bottom / block-end: below the trigger.
-  &:is([tip-position="bottom"], [tip-position="block-end"]) {
-    position-area: block-end;
-    position-try-fallbacks: flip-block;
+// Measures a text before it is shown: inside the tooltip, so it is laid out
+// with exactly the styles the visible text gets.
+.omm-tooltip-measure {
+  position: absolute;
+  inset: 0 auto auto 0;
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: 25ch;
+  padding: inherit;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+// Each text sits centred in the box at its measured width, so it wraps the
+// same while the box around it is still changing size.
+.omm-tooltip-label {
+  position: absolute;
+  inset-block-start: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  padding: inherit;
+  box-sizing: border-box;
+
+  &.enter {
+    animation: omm-tooltip-text-in var(--omm-spring-settle) both;
   }
-
-  // left / inline-start: before the trigger (right side in RTL).
-  &:is([tip-position="left"], [tip-position="inline-start"]) {
-    position-area: inline-start;
-    position-try-fallbacks: flip-inline;
-    text-align: start;
+  &.leave {
+    animation: omm-tooltip-text-out 180ms ease-in both;
   }
+}
 
-  // right / inline-end: after the trigger (left side in RTL).
-  &:is([tip-position="right"], [tip-position="inline-end"]) {
-    position-area: inline-end;
-    position-try-fallbacks: flip-inline;
-    text-align: start;
+@keyframes omm-tooltip-text-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--omm-tooltip-shift-x, 0), var(--omm-tooltip-shift-y, 0));
+  }
+}
+@keyframes omm-tooltip-text-out {
+  to {
+    opacity: 0;
+    transform: translate(var(--omm-tooltip-shift-x, 0), var(--omm-tooltip-shift-y, 0));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  tool-tip[popover] {
+    scale: 1;
+    transition-property: opacity, overlay, display;
+  }
+  .omm-tooltip-label.enter {
+    animation-name: omm-tooltip-fade-in;
+  }
+  .omm-tooltip-label.leave {
+    animation-name: omm-tooltip-fade-out;
+  }
+}
+
+@keyframes omm-tooltip-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes omm-tooltip-fade-out {
+  to {
+    opacity: 0;
   }
 }

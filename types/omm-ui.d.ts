@@ -1,5 +1,5 @@
 import * as _angular_core from '@angular/core';
-import { ElementRef, OnInit } from '@angular/core';
+import { ElementRef, Signal, AnimationCallbackEvent, OnInit } from '@angular/core';
 import * as lucide_angular from 'lucide-angular';
 import { LucideIconData } from 'lucide-angular';
 import { ControlValueAccessor, Validator, AbstractControl, ValidationErrors } from '@angular/forms';
@@ -22,6 +22,125 @@ declare class ButtonToggle<T = string> {
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<ButtonToggle<any>, never>;
     static ɵcmp: _angular_core.ɵɵComponentDeclaration<ButtonToggle<any>, "omm-button-toggle", never, { "options": { "alias": "options"; "required": true; "isSignal": true; }; "value": { "alias": "value"; "required": true; "isSignal": true; }; "ariaLabel": { "alias": "ariaLabel"; "required": false; "isSignal": true; }; "iconSize": { "alias": "iconSize"; "required": false; "isSignal": true; }; }, { "valueChange": "valueChange"; }, never, never, true, never>;
 }
+
+/**
+ * How much an action stands out. One `primary` action becomes the floating
+ * action button; `high` actions get a filled background in the group next to
+ * it; `normal` ones are plain icons.
+ */
+type ActionWeight = 'primary' | 'high' | 'normal';
+/** Which side of the primary action the group of other actions sits on. */
+type ActionBarGroupPosition = 'start' | 'end';
+interface ActionBarAction {
+    /**
+     * Stable identity. The bar keeps an action's element while its id stays, and
+     * animates actions in and out when ids come and go, so give the same action
+     * the same id on every page (e.g. `settings`).
+     */
+    id: string;
+    /** Accessible name and tooltip text. */
+    label: string;
+    icon: LucideIconData;
+    /** Defaults to `normal`. Only the first `primary` action becomes the FAB. */
+    weight?: ActionWeight;
+    /**
+     * Shows the label as text next to the icon. Only the primary action does
+     * this, for a screen whose main step needs naming (unlock, done).
+     */
+    showLabel?: boolean;
+    disabled?: boolean;
+    run: () => void;
+}
+
+/**
+ * The page's main interaction area, docked to the bottom of the screen.
+ *
+ * The `primary` action floats as a button at the bar's top edge, set in from
+ * the inline-start side so it stays in thumb reach on phones; with
+ * `showLabel` it also shows its label. The other actions sit in a group right
+ * after it (or, with `groupPosition="start"`, right before it), in the order
+ * given. Every action
+ * has an `[ommTooltip]` with its label; since all tooltips share one element,
+ * moving along the bar slides that tooltip from action to action, and a
+ * highlight follows the pointer through the group.
+ *
+ * Actions are data and keyed by `id`. When the set changes (another page, a
+ * selection mode) actions that stay keep their element, new ones grow in, old
+ * ones collapse out, and a changed primary action morphs its icon in place.
+ *
+ * Place one bar in the app shell and let pages register their actions with
+ * {@link injectActionBar}; or pass `actions` directly to use it stand-alone.
+ *
+ * ```html
+ * <omm-action-bar />                      <!-- shows ActionBarService.actions() -->
+ * <omm-action-bar [actions]="actions" />  <!-- stand-alone -->
+ * ```
+ */
+declare class ActionBar {
+    #private;
+    /** Actions to show. When not set, the bar shows what pages registered with the {@link ActionBarService}. */
+    readonly actions: _angular_core.InputSignal<readonly ActionBarAction[] | undefined>;
+    /**
+     * Which side of the primary action the group of other actions sits on.
+     * `end` (the default) suits a page's tools; `start` suits a pair where the
+     * group holds the way out, e.g. cancel before done. Either way the primary
+     * action keeps its place.
+     */
+    readonly groupPosition: _angular_core.InputSignal<ActionBarGroupPosition>;
+    protected readonly primary: _angular_core.Signal<ActionBarAction | undefined>;
+    /** The primary action as a one-item list, so its icon can be keyed by id and morph. */
+    protected readonly primaryIcon: _angular_core.Signal<ActionBarAction[]>;
+    protected readonly rest: _angular_core.Signal<ActionBarAction[]>;
+    protected readonly group: _angular_core.Signal<ElementRef<HTMLElement> | undefined>;
+    protected readonly hlVisible: _angular_core.WritableSignal<boolean>;
+    /** Set while the highlight appears, so it lands without sliding in from the last spot. */
+    protected readonly hlSnap: _angular_core.WritableSignal<boolean>;
+    protected readonly hlX: _angular_core.WritableSignal<number>;
+    protected readonly hlW: _angular_core.WritableSignal<number>;
+    constructor();
+    protected run(action: ActionBarAction): void;
+    protected onPointerOver(e: PointerEvent): void;
+    protected onPointerLeave(): void;
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<ActionBar, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<ActionBar, "omm-action-bar", never, { "actions": { "alias": "actions"; "required": false; "isSignal": true; }; "groupPosition": { "alias": "groupPosition"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
+}
+
+/**
+ * Holds the actions shown by the app's {@link ActionBar}. Pages register
+ * their actions while they are alive; the most recent registration wins, and
+ * releasing it brings the previous one back. That lets a dialog or nested
+ * route take the bar over for a while.
+ *
+ * Pages usually call {@link injectActionBar} instead of using this directly.
+ */
+declare class ActionBarService {
+    #private;
+    /** The actions of the topmost registration (empty when there is none). */
+    readonly actions: Signal<readonly ActionBarAction[]>;
+    /**
+     * Shows `actions` until the returned function is called. Pass a signal to
+     * update the actions in place: the bar animates between the old and new set.
+     */
+    register(actions: Signal<readonly ActionBarAction[]> | readonly ActionBarAction[]): () => void;
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<ActionBarService, never>;
+    static ɵprov: _angular_core.ɵɵInjectableDeclaration<ActionBarService>;
+}
+/**
+ * Registers the calling component's actions with the app's action bar for as
+ * long as the component lives. `actions` is reactive: read signals in it and
+ * the bar follows, e.g. to swap in selection actions.
+ *
+ * Must run in an injection context (a constructor or field initializer).
+ *
+ * ```ts
+ * constructor() {
+ *   injectActionBar(() => this.selection().length
+ *     ? [{ id: 'delete', label: 'Delete', icon: TrashIcon, weight: 'primary', run: () => this.delete() }]
+ *     : [{ id: 'add', label: 'Add', icon: PlusIcon, weight: 'primary', run: () => this.add() }]);
+ * }
+ * ```
+ */
+declare function injectActionBar(actions: () => readonly ActionBarAction[]): void;
 
 declare class BottomSheet {
     ariaLabel: _angular_core.InputSignal<string | undefined>;
@@ -357,6 +476,10 @@ declare class List<T> {
     activeIndex: _angular_core.WritableSignal<number>;
     selection: _angular_core.WritableSignal<ReadonlySet<number>>;
     readonly selectionMode: _angular_core.WritableSignal<boolean>;
+    /** Row under the pointer, or -1. Drives the hover highlight. */
+    protected readonly highlightIndex: _angular_core.WritableSignal<number>;
+    private readonly container;
+    private readonly highlight;
     keyManager: FocusKeyManager<ListItem<T>>;
     isSelected(index: number): boolean;
     onKeyDown(event: KeyboardEvent): void;
@@ -372,6 +495,24 @@ declare class List<T> {
     enterSelectionMode(index: number): void;
     exitSelectionMode(): void;
     onDragSelectChange(indices: number[]): void;
+    /**
+     * Pointer moved onto something inside the list: move the hover highlight to
+     * the row it belongs to. Its edges transition on different springs depending
+     * on the direction (list.scss), which makes it stretch between rows, as in
+     * omm-select. Touch has no hover, so it is left out.
+     */
+    protected onPointerOver(event: PointerEvent): void;
+    /**
+     * A row got keyboard focus (arrows, Home/End, type-ahead, Tab): the highlight
+     * travels there too. Focus from a click isn't :focus-visible, so the pointer
+     * keeps the say for mouse users.
+     */
+    protected onFocusIn(event: FocusEvent): void;
+    /** Focus left the list: drop a keyboard highlight, but not one under the pointer. */
+    protected onFocusOut(event: FocusEvent): void;
+    hideHighlight(): void;
+    /** Whether the keyboard (not the pointer) put the highlight where it is. */
+    protected readonly highlightByKeyboard: _angular_core.WritableSignal<boolean>;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<List<any>, never>;
     static ɵcmp: _angular_core.ɵɵComponentDeclaration<List<any>, "omm-list", never, { "multi": { "alias": "multi"; "required": false; "isSignal": true; }; "activateOnClick": { "alias": "activateOnClick"; "required": false; "isSignal": true; }; }, { "itemActivate": "itemActivate"; "selectionChange": "selectionChange"; "selectionModeChange": "selectionModeChange"; }, ["items"], ["*"], true, never>;
 }
@@ -403,6 +544,13 @@ interface SelectOption<T> {
     value: T;
 }
 
+/**
+ * Select with spring motion, all of it in CSS (see select.scss): the menu
+ * drops open with a little overshoot, rows fall in one after another, the
+ * highlight stretches between rows, and a picked value draws its check and
+ * rolls up into the trigger. This class only tells the CSS where the
+ * highlight goes and which way it is moving.
+ */
 declare class Select<T = any> implements ControlValueAccessor {
     #private;
     readonly options: _angular_core.InputSignal<SelectOption<T>[]>;
@@ -411,12 +559,19 @@ declare class Select<T = any> implements ControlValueAccessor {
     readonly placeholder: _angular_core.InputSignal<string>;
     readonly selectionChange: _angular_core.OutputEmitterRef<SelectOption<T> | null>;
     readonly optionsContainerMaxHeight = 300;
+    /** Rows after this many enter together, so long lists don't trickle in. */
+    protected readonly maxStagger = 8;
     private readonly uid;
     protected readonly isOpen: _angular_core.WritableSignal<boolean>;
     protected readonly selectedValue: _angular_core.WritableSignal<T | null>;
     protected readonly highlightedIndex: _angular_core.WritableSignal<number>;
+    /** Set when an option was picked: the menu lingers a moment so its check can draw. */
+    protected readonly picked: _angular_core.WritableSignal<boolean>;
+    protected readonly rollIn: _angular_core.Signal<"" | "select-roll-in">;
     protected readonly triggerButton: _angular_core.Signal<ElementRef<HTMLButtonElement>>;
     protected readonly dropdown: _angular_core.Signal<ElementRef<HTMLDialogElement>>;
+    private readonly highlight;
+    private readonly optionEls;
     protected chevronIcon: lucide_angular.LucideIconData;
     protected readonly triggerButtonId: string;
     protected readonly dropdownId: string;
@@ -424,7 +579,6 @@ declare class Select<T = any> implements ControlValueAccessor {
     protected readonly displayValue: _angular_core.Signal<string>;
     private onChange;
     private onTouched;
-    private clickOutsideHandler?;
     constructor();
     writeValue(value: T): void;
     registerOnChange(fn: (value: SelectOption<T> | null) => void): void;
@@ -434,10 +588,13 @@ declare class Select<T = any> implements ControlValueAccessor {
     protected onTriggerClick(): void;
     protected onTriggerKeydown(event: KeyboardEvent): void;
     protected onOptionClick(option: SelectOption<T>, evt: Event): void;
+    protected onOptionPointer(index: number): void;
     protected onOptionKeydown(event: KeyboardEvent): void;
+    protected onDialogClick(event: MouseEvent): void;
     protected closeDropdown(): void;
     protected getOptionId(flatIndex: number): string;
     protected isOptionHighlighted(flatIndex: number): boolean;
+    protected isSelected(option: SelectOption<T>): boolean;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<Select<any>, never>;
     static ɵcmp: _angular_core.ɵɵComponentDeclaration<Select<any>, "omm-select", never, { "options": { "alias": "options"; "required": true; "isSignal": true; }; "required": { "alias": "required"; "required": false; "isSignal": true; }; "disabled": { "alias": "disabled"; "required": false; "isSignal": true; }; "placeholder": { "alias": "placeholder"; "required": false; "isSignal": true; }; }, { "selectionChange": "selectionChange"; }, never, never, true, never>;
 }
@@ -514,6 +671,12 @@ declare class TagsInput {
     options: _angular_core.Signal<readonly Option<any>[]>;
     query: _angular_core.WritableSignal<string>;
     tags: _angular_core.WritableSignal<string[]>;
+    /**
+     * True once the user has added or removed a tag; chips then pop in and shrink
+     * away. A value written by the form (load, reset) clears it, so those chips
+     * just appear.
+     */
+    userEdit: _angular_core.WritableSignal<boolean>;
     tagSuggestions: _angular_core.Signal<string[]>;
     writeValue(value: string[] | null): void;
     registerOnChange(fn: (val: string[]) => void): void;
@@ -526,6 +689,119 @@ declare class TagsInput {
     onBackspace(): void;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<TagsInput, never>;
     static ɵcmp: _angular_core.ɵɵComponentDeclaration<TagsInput, "omm-tags-input", never, { "allTags": { "alias": "allTags"; "required": true; "isSignal": true; }; }, {}, never, never, true, never>;
+}
+
+/** 0 too short, 1 weak, 2 fair, 3 good, 4 strong. */
+type PassphraseScore = 0 | 1 | 2 | 3 | 4;
+/** Below this many characters a passphrase is "too short", whatever it contains. */
+declare const PASSPHRASE_MIN_LENGTH = 8;
+/**
+ * Rates how hard a passphrase is to guess. A small, dictionary-free estimate:
+ * each run of letters, digits or symbols adds its length × the bits of its
+ * character set, characters that only continue a pattern (`aaa`, `abc`,
+ * `123`, `qwe`) add almost nothing, and word phrases get a small bonus per
+ * word. Runs only on the device; nothing is stored or sent.
+ */
+declare function ratePassphrase(value: string | null | undefined): PassphraseScore;
+/** Bits of entropy estimated for a passphrase (exported for tuning and tests). */
+declare function estimatePassphraseBits(value: string): number;
+
+/**
+ * Marks content projected into `omm-new-passphrase` that belongs next to the
+ * confirmation field, e.g. the submit button. With it, the confirmation row
+ * becomes an `inline-submit` row.
+ */
+declare class ConfirmAction {
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<ConfirmAction, never>;
+    static ɵdir: _angular_core.ɵɵDirectiveDeclaration<ConfirmAction, "[ommConfirmAction]", never, {}, {}, never, never, true, never>;
+}
+/** Where the confirmation stands: nothing to say yet, identical, or wrong. */
+type PassphraseMatch = 'none' | 'match' | 'mismatch';
+/**
+ * The fields for setting a new passphrase: the passphrase with a strength
+ * meter, its confirmation with live match feedback, and an eye that shows or
+ * hides both. Motion from the "Password Strength" study (designbookmark.com/motion).
+ *
+ * The form control's value is the passphrase. The component owns the
+ * confirmation and reports `required` while the passphrase is empty and
+ * `passphraseMismatch` until the confirmation equals it. Strength only warns;
+ * it never makes the control invalid.
+ *
+ * ```html
+ * <omm-new-passphrase formControlName="pwd" [placeholder]="…" [confirmPlaceholder]="…" autofocus>
+ *   <button ommConfirmAction type="submit">Create</button>
+ * </omm-new-passphrase>
+ * ```
+ */
+declare class NewPassphrase implements ControlValueAccessor, Validator {
+    #private;
+    /** Visible label above the passphrase field. */
+    readonly label: _angular_core.InputSignal<string | undefined>;
+    /** Visible label above the confirmation field. */
+    readonly confirmLabel: _angular_core.InputSignal<string | undefined>;
+    /** Placeholder of the passphrase field, for layouts without labels. */
+    readonly placeholder: _angular_core.InputSignal<string>;
+    /** Placeholder of the confirmation field. */
+    readonly confirmPlaceholder: _angular_core.InputSignal<string>;
+    /** Focuses the passphrase field once it is on screen. */
+    readonly autofocus: _angular_core.InputSignalWithTransform<boolean, unknown>;
+    protected readonly value: _angular_core.WritableSignal<string>;
+    protected readonly confirmation: _angular_core.WritableSignal<string>;
+    protected readonly disabled: _angular_core.WritableSignal<boolean>;
+    protected readonly revealed: _angular_core.WritableSignal<boolean>;
+    readonly score: _angular_core.Signal<PassphraseScore>;
+    protected readonly strengthKey: _angular_core.Signal<string>;
+    readonly match: _angular_core.Signal<PassphraseMatch>;
+    /** The match message, as a list so a new message is a new element that rises in. */
+    protected readonly matchMessages: _angular_core.Signal<string[]>;
+    protected readonly hasAction: _angular_core.Signal<boolean>;
+    private readonly action;
+    private readonly passphraseInput;
+    protected readonly riseIn: _angular_core.Signal<"" | "np-rise-in">;
+    protected readonly passphraseId: string;
+    protected readonly confirmId: string;
+    protected readonly strengthId: string;
+    protected readonly hintId: string;
+    protected readonly matchId: string;
+    protected readonly bars: number[];
+    constructor();
+    writeValue(value: string | null): void;
+    registerOnChange(fn: (value: string) => void): void;
+    registerOnTouched(fn: () => void): void;
+    setDisabledState(isDisabled: boolean): void;
+    validate(control: AbstractControl<string | null>): ValidationErrors | null;
+    registerOnValidatorChange(fn: () => void): void;
+    protected onPassphraseInput(value: string): void;
+    protected onConfirmationInput(value: string): void;
+    protected onBlur(): void;
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<NewPassphrase, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<NewPassphrase, "omm-new-passphrase", never, { "label": { "alias": "label"; "required": false; "isSignal": true; }; "confirmLabel": { "alias": "confirmLabel"; "required": false; "isSignal": true; }; "placeholder": { "alias": "placeholder"; "required": false; "isSignal": true; }; "confirmPlaceholder": { "alias": "confirmPlaceholder"; "required": false; "isSignal": true; }; "autofocus": { "alias": "autofocus"; "required": false; "isSignal": true; }; }, {}, ["action"], ["[ommConfirmAction]"], true, never>;
+}
+
+/**
+ * An eye button that shows or hides what was typed into one or more password
+ * fields. It switches their `type` between `password` and `text`; when they
+ * are hidden, a slash draws across the eye.
+ *
+ * ```html
+ * <input #pwd id="pwd" type="password" />
+ * <omm-reveal-toggle [for]="[pwd]" />
+ * ```
+ *
+ * Give each input an `id` so the button can name it in `aria-controls`.
+ */
+declare class RevealToggle {
+    /** The inputs to show or hide together. */
+    readonly for: _angular_core.InputSignal<HTMLInputElement[]>;
+    /** True while the inputs show their text. */
+    readonly revealed: _angular_core.ModelSignal<boolean>;
+    readonly disabled: _angular_core.InputSignal<boolean>;
+    protected readonly controls: _angular_core.Signal<string | null>;
+    protected readonly labelKey: _angular_core.Signal<"omm.ui.reveal-toggle.hide" | "omm.ui.reveal-toggle.show">;
+    constructor();
+    protected toggle(): void;
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<RevealToggle, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<RevealToggle, "omm-reveal-toggle", never, { "for": { "alias": "for"; "required": false; "isSignal": true; }; "revealed": { "alias": "revealed"; "required": false; "isSignal": true; }; "disabled": { "alias": "disabled"; "required": false; "isSignal": true; }; }, { "revealed": "revealedChange"; }, never, never, true, never>;
 }
 
 type ThemeMode = 'light' | 'dark' | 'system';
@@ -552,6 +828,183 @@ declare class ThemeToggle {
     protected setMode(mode: ThemeMode): void;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<ThemeToggle, never>;
     static ɵcmp: _angular_core.ɵɵComponentDeclaration<ThemeToggle, "omm-theme-toggle", never, { "labels": { "alias": "labels"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
+}
+
+type ToastType = 'success' | 'error' | 'info' | 'warning';
+interface ToastOptions {
+    /** Milliseconds before the toast goes away. Ignored if sticky or if it has actions. */
+    duration?: number;
+    /** Stays until the user dismisses it. Toasts with actions are always sticky. */
+    sticky?: boolean;
+    action?: ToastAction;
+    /** Several actions, shown side by side — combined with `action` if both are given. */
+    actions?: ToastAction[];
+}
+interface ToastAction {
+    label: string;
+    callback: () => void;
+}
+/** A toast as `<omm-toaster>` renders it. */
+interface Toast {
+    id: number;
+    message: string;
+    type: ToastType;
+    actions: ToastAction[];
+    sticky: boolean;
+}
+/** Returned by `ToastService.toast()`, to take a toast away early. */
+interface ToastRef {
+    id: number;
+    dismiss(): void;
+}
+
+/**
+ * Keeps the list of toasts. `<omm-toaster>` renders them as a stack, so place
+ * one in the app's root template.
+ *
+ * Timed toasts pause while the stack is open (hovered, focused or tapped), so
+ * nothing disappears while the user is reading it.
+ */
+declare class ToastService {
+    #private;
+    /** Newest first. */
+    readonly toasts: _angular_core.Signal<Toast[]>;
+    /**
+     * Shows a toast.
+     * @param message - Plain text; it is never parsed as HTML.
+     * @param type - Visual style.
+     * @param options - Duration, sticky mode and actions.
+     */
+    toast(message: string, type?: ToastType, options?: ToastOptions): ToastRef;
+    /** Takes a toast away. Unknown or already dismissed ids are ignored. */
+    dismiss(id: number): void;
+    /** Stops every countdown; `resume()` continues each with the time it had left. */
+    pause(): void;
+    resume(): void;
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<ToastService, never>;
+    static ɵprov: _angular_core.ɵɵInjectableDeclaration<ToastService>;
+}
+
+interface Slot {
+    transform: string;
+    clip: string;
+    /** Behind the front toast while collapsed: only its edge shows. */
+    muted: boolean;
+    /** Further back than VISIBLE_BEHIND while collapsed. */
+    hidden: boolean;
+}
+declare class Toaster {
+    #private;
+    /** Accessible name of each toast's × button. */
+    readonly dismissLabel: _angular_core.InputSignal<string>;
+    protected readonly service: ToastService;
+    private readonly items;
+    protected readonly toasts: _angular_core.Signal<Toast[]>;
+    protected readonly expanded: _angular_core.Signal<boolean>;
+    protected readonly slots: _angular_core.Signal<Slot[]>;
+    protected readonly stackHeight: _angular_core.Signal<number>;
+    constructor();
+    protected onPointerEnter(event: PointerEvent): void;
+    protected onPointerLeave(event: PointerEvent): void;
+    protected onFocusIn(): void;
+    protected onFocusOut(event: FocusEvent): void;
+    protected onStackClick(event: MouseEvent): void;
+    protected onDocumentPointerDown(event: PointerEvent): void;
+    protected close(toast: Toast, event: Event): void;
+    protected run(toast: Toast, action: ToastAction): void;
+    /** Plays the exit chosen in #dismiss, then lets Angular remove the element. */
+    protected leave(event: AnimationCallbackEvent): void;
+    protected onPointerDown(event: PointerEvent, toast: Toast, depth: number): void;
+    protected onPointerMove(event: PointerEvent): void;
+    protected onPointerUp(event: PointerEvent): void;
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<Toaster, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<Toaster, "omm-toaster", never, { "dismissLabel": { "alias": "dismissLabel"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
+}
+
+/**
+ * Frame math for the thinking orb, ported from `thinking-orbs` 0.3.2
+ * (https://libraries.dev/orbs, MIT © 2026 Jakub Antalik).
+ *
+ * Each frame function turns (size, time, options) into dots and lines,
+ * already projected to 2D, dots sorted back to front. The defaults are the
+ * original's numbers; constants it hard-codes (spin, tilt, wobble, drift …)
+ * are named options here so they can be tuned.
+ */
+type OrbMode = 'thinking' | 'working' | 'connecting';
+/** Tunable numbers of one orb; which keys exist depends on the mode (see ORB_DEFAULTS). */
+type OrbOptions = Record<string, number>;
+/** Every option of each mode with its unscaled default. */
+declare const ORB_DEFAULTS: Record<OrbMode, OrbOptions>;
+/** Options that must be whole numbers. */
+declare const ORB_INTEGER_OPTIONS: Set<string>;
+/**
+ * The options and speed tuned for the nearest of 64, 32 and 20 px: counts and
+ * radii of the defaults scaled by that size's preset.
+ */
+declare function resolveOrb(mode: OrbMode, size: number): {
+    speed: number;
+    opts: OrbOptions;
+};
+
+type ThinkingOrbState = OrbMode;
+/**
+ * A small animated orb of dots for "busy" states, ported from the
+ * `thinking-orbs` library (https://libraries.dev/orbs, MIT © 2026 Jakub
+ * Antalik). Frame math in orb-frames.ts.
+ *
+ * ```html
+ * <omm-thinking-orb state="connecting" [size]="64" />
+ * ```
+ *
+ * - `thinking`: a band of dots whose outline ripples
+ * - `working`: particles running round tilted orbits
+ * - `connecting`: nodes wandering over a sphere, linked when close, with
+ *   signals hopping between them
+ *
+ * The dots are drawn in the host's CSS `color` (default `--omm-text`), fading
+ * towards the background with depth, so the orb follows the theme; set
+ * `color` to tint it. It's tuned for 64, 32 and 20 px and uses the nearest
+ * tuning for other sizes. `opts` overrides single numbers of that tuning
+ * (keys per state in `ORB_DEFAULTS`); the playground has a tuner for them.
+ *
+ * The orb only animates while on screen, at `fps` frames per second (30 by
+ * default: the motion is slow, and it halves the cost of 60). With reduced
+ * motion it shows a still frame.
+ */
+declare class ThinkingOrb {
+    readonly state: _angular_core.InputSignal<OrbMode>;
+    /** Diameter in px. */
+    readonly size: _angular_core.InputSignal<number>;
+    /** Multiplier on the animation speed. */
+    readonly speed: _angular_core.InputSignal<number>;
+    /** Frames drawn per second, at most the screen's rate. */
+    readonly fps: _angular_core.InputSignal<number>;
+    /** Freezes the current frame. */
+    readonly paused: _angular_core.InputSignal<boolean>;
+    /** Overrides options of the size's tuning, e.g. `{ nodeN: 50 }`; see `ORB_DEFAULTS`. */
+    readonly opts: _angular_core.InputSignal<OrbOptions | undefined>;
+    /** Replaces the state's default label, e.g. "Unlocking vault". */
+    readonly label: _angular_core.InputSignal<string | undefined>;
+    protected readonly labelKey: _angular_core.Signal<string>;
+    private readonly host;
+    private readonly canvas;
+    private readonly orb;
+    private readonly onScreen;
+    private readonly reducedMotion;
+    private readonly rendered;
+    private ctx;
+    /** The host's colour as RGB; read again only after `color` changes. */
+    private ink;
+    private raf;
+    private t;
+    private last;
+    constructor();
+    protected redrawIfStill(): void;
+    private start;
+    private stop;
+    private draw;
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<ThinkingOrb, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<ThinkingOrb, "omm-thinking-orb", never, { "state": { "alias": "state"; "required": false; "isSignal": true; }; "size": { "alias": "size"; "required": false; "isSignal": true; }; "speed": { "alias": "speed"; "required": false; "isSignal": true; }; "fps": { "alias": "fps"; "required": false; "isSignal": true; }; "paused": { "alias": "paused"; "required": false; "isSignal": true; }; "opts": { "alias": "opts"; "required": false; "isSignal": true; }; "label": { "alias": "label"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
 }
 
 /**
@@ -586,30 +1039,6 @@ declare class ConfirmService {
     }>;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<ConfirmService, never>;
     static ɵprov: _angular_core.ɵɵInjectableDeclaration<ConfirmService>;
-}
-
-type ToastType$1 = 'success' | 'error' | 'info' | 'warning';
-interface ToastOptions {
-    duration?: number;
-    sticky?: boolean;
-    hostElement?: Element;
-}
-
-type ToastType = 'info' | 'warning' | 'error';
-/**
- * Creates transient toast notifications by injecting DOM elements.
- * Supports info, warning, and error types with configurable duration or sticky dismissal.
- */
-declare class ToastService {
-    /**
-     * Displays a toast notification.
-     * @param message - The text to show.
-     * @param type - Visual style: `'info'`, `'warning'`, or `'error'`.
-     * @param options - Duration, sticky mode, and host element overrides.
-     */
-    toast(message: string, type?: ToastType, options?: ToastOptions): void;
-    static ɵfac: _angular_core.ɵɵFactoryDeclaration<ToastService, never>;
-    static ɵprov: _angular_core.ɵɵInjectableDeclaration<ToastService>;
 }
 
 type Breakpoint = 'phone' | 'tablet' | 'desktop';
@@ -651,6 +1080,18 @@ declare class GrowingTextarea {
 }
 
 type TooltipPosition = 'top' | 'right' | 'bottom' | 'left' | 'block-start' | 'inline-end' | 'block-end' | 'inline-start';
+/**
+ * Shows a tooltip on hover, keyboard focus and touch long-press.
+ *
+ * All tooltips share one element in the browser top layer (never clipped).
+ * The first one waits a moment; moving on to another trigger then carries the
+ * same tooltip over on a spring instead of popping a new one up. Browsers
+ * without the Popover API get the text as native `title` and `aria-label`.
+ *
+ * ```html
+ * <button [ommTooltip]="'Settings'" tipPosition="bottom">…</button>
+ * ```
+ */
 declare class Tooltip {
     #private;
     readonly ommTooltip: _angular_core.InputSignal<string>;
@@ -660,5 +1101,5 @@ declare class Tooltip {
     static ɵdir: _angular_core.ɵɵDirectiveDeclaration<Tooltip, "[ommTooltip]", never, { "ommTooltip": { "alias": "ommTooltip"; "required": true; "isSignal": true; }; "tipPosition": { "alias": "tipPosition"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
 }
 
-export { BottomSheet, ButtonToggle, Calendar, Checkbox, CollectionTree, ConfirmService, CurrencyInput, CurrencyInputDirective, Datepicker, DatepickerService, DragSelect, DragSelectItemDirective, EnvironmentService, FileDrop, GrowingTextarea, List, ListItem, ListItemToggle, PinPad, Select, TagsInput, ThemeService, ThemeToggle, ToastService, Tooltip };
-export type { Breakpoint, ButtonToggleOption, CalendarDay, CollectionTreeLabels, DragSelectOptions, SelectOption, ThemeMode, ThemeToggleLabels, ToastOptions, ToastType$1 as ToastType, TooltipPosition, TreeNode, WeekdayHeader };
+export { ActionBar, ActionBarService, BottomSheet, ButtonToggle, Calendar, Checkbox, CollectionTree, ConfirmAction, ConfirmService, CurrencyInput, CurrencyInputDirective, Datepicker, DatepickerService, DragSelect, DragSelectItemDirective, EnvironmentService, FileDrop, GrowingTextarea, List, ListItem, ListItemToggle, NewPassphrase, ORB_DEFAULTS, ORB_INTEGER_OPTIONS, PASSPHRASE_MIN_LENGTH, PinPad, RevealToggle, Select, TagsInput, ThemeService, ThemeToggle, ThinkingOrb, ToastService, Toaster, Tooltip, estimatePassphraseBits, injectActionBar, ratePassphrase, resolveOrb };
+export type { ActionBarAction, ActionBarGroupPosition, ActionWeight, Breakpoint, ButtonToggleOption, CalendarDay, CollectionTreeLabels, DragSelectOptions, OrbOptions, PassphraseMatch, PassphraseScore, SelectOption, ThemeMode, ThemeToggleLabels, ThinkingOrbState, Toast, ToastAction, ToastOptions, ToastRef, ToastType, TooltipPosition, TreeNode, WeekdayHeader };

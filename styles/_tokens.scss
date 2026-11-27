@@ -3,6 +3,11 @@
 
     --omm-transition-duration: 300ms;
 
+    // Springs by role (curves in _motion.scss). `move` overshoots a little and
+    // is for things travelling; `settle` barely does and is for fades and scales.
+    --omm-spring-move: var(--omm-spring-300-23);
+    --omm-spring-settle: var(--omm-spring-400-34);
+
     --omm-text: light-dark(rgb(24, 24, 24), rgb(248, 248, 248));
     --omm-text-muted: light-dark(rgb(100, 100, 100), rgb(165, 165, 165));
 
@@ -12,6 +17,7 @@
     --omm-on-surface-inverted: light-dark(#f5f5f5, #171717);
 
     --omm-accent: light-dark(#c75a00, #e0b893);
+    --omm-color-success: light-dark(#15803d, #7fd3a0);
     --omm-surface-success: light-dark(#d6f0df, #1f3a2b);
     --omm-on-surface-success: light-dark(#14532d, #b8e0c8);
     
