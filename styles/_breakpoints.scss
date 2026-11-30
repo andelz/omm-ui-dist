@@ -1,0 +1,40 @@
+// Breakpoints as Sass, for media queries. Custom properties can't be used
+// inside `@media`, so components use these mixins instead of hard-coding
+// widths. This partial emits no CSS; `@use` it from any component stylesheet:
+//
+//   @use 'omm-ui/styles/breakpoints' as bp;
+//
+//   .list { @include bp.below(tablet-portrait) { gap: var(--omm-spacing-s); } }
+//   .page { @include bp.from(desktop) { max-width: 60rem; } }
+//
+// Names and widths match the `--breakpoint-*` properties in _responsive.scss
+// and `EnvironmentService.breakpoint` (phone < 600px, desktop >= 1200px).
+@use 'sass:map';
+
+$breakpoints: (
+    tablet-portrait: 600px,
+    tablet-landscape: 900px,
+    desktop: 1200px,
+    desktop-large: 1800px,
+);
+
+@function width($name) {
+    @if not map.has-key($breakpoints, $name) {
+        @error 'Unknown breakpoint "#{$name}". Use one of: #{map.keys($breakpoints)}';
+    }
+    @return map.get($breakpoints, $name);
+}
+
+/// Viewports at least as wide as the breakpoint.
+@mixin from($name) {
+    @media (min-width: width($name)) {
+        @content;
+    }
+}
+
+/// Viewports narrower than the breakpoint.
+@mixin below($name) {
+    @media (max-width: width($name) - 0.02px) {
+        @content;
+    }
+}

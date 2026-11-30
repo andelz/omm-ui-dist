@@ -1,0 +1,152 @@
+// Charts: monochrome. Series are steps of the text colour, never hues, so a
+// chart works in light and dark without a second palette. The one value that
+// matters (current period, selected bar) is solid ink; comparisons (previous
+// period, forecast, budget) are hatched or dashed; distributions are square
+// cells. Colour only appears in small deltas (up / down).
+//
+// Everything is transparency over the surface, so the same tokens work on
+// `--omm-surface` and `--omm-pane-surface` alike. AGENTS.md ("Charts") has the
+// rules; the playground's Charts page shows each piece.
+
+:root {
+    --omm-chart-ink: var(--omm-text);
+    --omm-chart-1: color-mix(in srgb, var(--omm-text) 70%, transparent);
+    --omm-chart-2: color-mix(in srgb, var(--omm-text) 45%, transparent);
+    --omm-chart-3: color-mix(in srgb, var(--omm-text) 25%, transparent);
+    // Empty cells, bar tracks.
+    --omm-chart-4: color-mix(in srgb, var(--omm-text) 9%, transparent);
+
+    --omm-chart-grid: var(--omm-outline-muted);
+    // Dashed reference lines: previous period, average, target.
+    --omm-chart-rule: var(--omm-outline);
+
+    --omm-chart-up: var(--omm-color-success);
+    --omm-chart-down: var(--omm-color-error);
+
+    --omm-chart-hatch: repeating-linear-gradient(
+        -45deg,
+        var(--omm-chart-1) 0 1.5px,
+        transparent 1.5px 5px
+    );
+    --omm-chart-hairline-gap: 4px;
+    --omm-chart-cell-gap: 3px;
+    --omm-chart-cell-corner: var(--omm-corner-xs);
+    --omm-chart-bar-corner: var(--omm-corner-xs);
+}
+
+// A mark's tone: ink (highlight), 1–4 (series, strongest first), hatch
+// (comparison). `background` serves HTML marks, `fill` serves SVG shapes; SVG
+// can't fill with a gradient, so hatched SVG shapes use the pattern recipe in
+// AGENTS.md.
+.omm-chart-mark,
+.omm-chart-swatch {
+    --omm-chart-tone: var(--omm-chart-2);
+    background: var(--omm-chart-tone);
+    fill: var(--omm-chart-tone);
+
+    &[data-tone='ink'] { --omm-chart-tone: var(--omm-chart-ink); }
+    &[data-tone='1'] { --omm-chart-tone: var(--omm-chart-1); }
+    &[data-tone='2'] { --omm-chart-tone: var(--omm-chart-2); }
+    &[data-tone='3'] { --omm-chart-tone: var(--omm-chart-3); }
+    &[data-tone='4'] { --omm-chart-tone: var(--omm-chart-4); }
+    &[data-tone='hatch'] {
+        background: var(--omm-chart-hatch);
+        box-shadow: inset 0 0 0 1px var(--omm-chart-3);
+    }
+}
+
+// Bars: a row of `.omm-chart-mark`s whose height is `--value` (0–1).
+.omm-chart-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--omm-spacing-xs);
+    block-size: 100%;
+
+    > .omm-chart-mark {
+        flex: 1;
+        block-size: calc(var(--value, 0) * 100%);
+        border-radius: var(--omm-chart-bar-corner) var(--omm-chart-bar-corner) 0 0;
+        // No height transition: values swap in place. (Scaling would squash
+        // the hatching and the corners.)
+    }
+}
+
+// Cells: a grid of squares for distributions (activity per day, usage per
+// slot). Set `--columns`; each cell's `data-level` (0–4) picks its tone.
+.omm-chart-cells {
+    display: grid;
+    grid-template-columns: repeat(var(--columns, 12), minmax(0, 1fr));
+    gap: var(--omm-chart-cell-gap);
+
+    > * {
+        aspect-ratio: 1;
+        border-radius: var(--omm-chart-cell-corner);
+        background: var(--omm-chart-4);
+    }
+    > [data-level='1'] { background: var(--omm-chart-3); }
+    > [data-level='2'] { background: var(--omm-chart-2); }
+    > [data-level='3'] { background: var(--omm-chart-1); }
+    > [data-level='4'] { background: var(--omm-chart-ink); }
+}
+
+// Hairline area under a line: vertical 1px lines that fade out downwards.
+// Shape it with `clip-path: polygon(...)` from the data points, and draw the
+// line itself on top as an SVG polyline (stroke: var(--omm-chart-ink),
+// vector-effect: non-scaling-stroke).
+.omm-chart-hairlines {
+    background: repeating-linear-gradient(
+        to right,
+        var(--omm-chart-2) 0 1px,
+        transparent 1px var(--omm-chart-hairline-gap)
+    );
+    mask-image: linear-gradient(to bottom, black, transparent);
+}
+
+.omm-chart-rule {
+    border: 0;
+    border-block-start: 1px dashed var(--omm-chart-rule);
+}
+
+// Axis ticks, legends, captions.
+.omm-chart-label {
+    color: var(--omm-text-muted);
+    font-size: var(--omm-font-size-tiny);
+    font-variant-numeric: tabular-nums;
+}
+
+.omm-chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--omm-spacing-xs) var(--omm-spacing);
+    color: var(--omm-text-muted);
+    font-size: var(--omm-font-size-tiny);
+
+    > * {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--omm-spacing-xs);
+    }
+}
+
+.omm-chart-swatch {
+    display: inline-block;
+    inline-size: 0.75em;
+    block-size: 0.75em;
+    border-radius: 2px;
+}
+
+// The headline figure above a chart, and its change.
+.omm-chart-figure {
+    font-size: var(--omm-font-size-xl);
+    font-weight: var(--omm-font-weight-medium);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.omm-chart-delta {
+    font-size: var(--omm-font-size-tiny);
+    font-variant-numeric: tabular-nums;
+
+    &[data-trend='up'] { color: var(--omm-chart-up); }
+    &[data-trend='down'] { color: var(--omm-chart-down); }
+}

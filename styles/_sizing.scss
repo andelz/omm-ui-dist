@@ -7,7 +7,7 @@
 // keep the dense layout.
 //
 // Icons: never hard-code `[size]` on <lucide-icon>. Use the default (md) or pick
-// a step with `data-size="xs|sm|lg|xl"`. Lucide writes width/height attributes
+// a step with `data-size="xs|sm|lg|xl|hero"`. Lucide writes width/height attributes
 // onto the <svg>; the CSS below wins over those attributes.
 
 :root {
@@ -16,6 +16,8 @@
     --omm-icon-size-md: 18px;
     --omm-icon-size-lg: 24px;
     --omm-icon-size-xl: 32px;
+    // Illustrative icons (login, empty states); the same on every device.
+    --omm-icon-size-hero: 64px;
 
     // Minimum hit area for icon-only buttons.
     --omm-touch-target: 0px;
@@ -42,6 +44,7 @@ lucide-angular {
     &[data-size="sm"] { --omm-icon-size: var(--omm-icon-size-sm); }
     &[data-size="lg"] { --omm-icon-size: var(--omm-icon-size-lg); }
     &[data-size="xl"] { --omm-icon-size: var(--omm-icon-size-xl); }
+    &[data-size="hero"] { --omm-icon-size: var(--omm-icon-size-hero); }
 
     > svg {
         width: var(--omm-icon-size);

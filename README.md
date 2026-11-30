@@ -81,7 +81,19 @@ ngx-translate-extract --input ./src ./node_modules/omm-ui --output ./src/assets/
 All library keys use the `omm.ui.` prefix. `ConfirmService`'s default button labels
 moved from `dox.app.confirm.button.{confirm,reject}` to
 `omm.ui.confirm.button.{confirm,reject}`. Re-run the extraction and copy the
-existing texts over.
+existing texts over. Since 0.4.0 `<omm-toaster>` labels its close button with
+`omm.ui.toaster.dismiss` unless you pass `[dismissLabel]`.
+
+### Upgrading to 0.4.0
+
+- `confirmWithOption({ danger: true })` now requires `confirmLabel`, so the
+  button names the action. Prefer the new `confirmDestructive(message, label)`
+  for deletes and removals.
+- `omm-select` closes on outside clicks by itself. Remove any app-level
+  light-dismiss workaround.
+- New: monochrome chart tokens and classes (`_chart.scss`, included in
+  `omm-ui.scss`), breakpoint mixins (`_breakpoints.scss`), the `hero` icon
+  size and styled `<input type="range">`.
 
 ## Working on the library
 

@@ -27,6 +27,9 @@ dialog:not(.transparent) {
     &:not(.cover, .bottom-sheet, .select-dropdown) {
         inset: var(--omm-safe-area-top) var(--omm-safe-area-right) var(--omm-safe-area-bottom)
             var(--omm-safe-area-left);
+        // Centring comes from the UA's `dialog:modal { margin: auto }`; set it
+        // here too so an app's `* { margin: 0 }` reset can't pin dialogs top-left.
+        margin: auto;
         max-height: calc(100% - var(--omm-safe-area-top) - var(--omm-safe-area-bottom) - 2em - 6px);
     }
 

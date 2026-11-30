@@ -1,4 +1,5 @@
-
+// For media queries use the mixins in _breakpoints.scss; these properties are
+// for script and calc() use and must stay in sync with that map.
 :root {
     // min-width breakpoints
     --breakpoint-tablet-portrait: 600px;

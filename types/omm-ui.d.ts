@@ -557,6 +557,11 @@ declare class Select<T = any> implements ControlValueAccessor {
     readonly required: _angular_core.InputSignal<boolean>;
     readonly disabled: _angular_core.InputSignal<boolean>;
     readonly placeholder: _angular_core.InputSignal<string>;
+    /**
+     * Accessible name of the select, for when no visible label names it. Screen
+     * readers announce it together with the current value ("Category, Food").
+     */
+    readonly ariaLabel: _angular_core.InputSignal<string | undefined>;
     readonly selectionChange: _angular_core.OutputEmitterRef<SelectOption<T> | null>;
     readonly optionsContainerMaxHeight = 300;
     /** Rows after this many enter together, so long lists don't trickle in. */
@@ -576,6 +581,8 @@ declare class Select<T = any> implements ControlValueAccessor {
     protected readonly triggerButtonId: string;
     protected readonly dropdownId: string;
     protected readonly listboxId: string;
+    protected readonly labelId: string;
+    protected readonly valueId: string;
     protected readonly displayValue: _angular_core.Signal<string>;
     private onChange;
     private onTouched;
@@ -596,7 +603,7 @@ declare class Select<T = any> implements ControlValueAccessor {
     protected isOptionHighlighted(flatIndex: number): boolean;
     protected isSelected(option: SelectOption<T>): boolean;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<Select<any>, never>;
-    static ɵcmp: _angular_core.ɵɵComponentDeclaration<Select<any>, "omm-select", never, { "options": { "alias": "options"; "required": true; "isSignal": true; }; "required": { "alias": "required"; "required": false; "isSignal": true; }; "disabled": { "alias": "disabled"; "required": false; "isSignal": true; }; "placeholder": { "alias": "placeholder"; "required": false; "isSignal": true; }; }, { "selectionChange": "selectionChange"; }, never, never, true, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<Select<any>, "omm-select", never, { "options": { "alias": "options"; "required": true; "isSignal": true; }; "required": { "alias": "required"; "required": false; "isSignal": true; }; "disabled": { "alias": "disabled"; "required": false; "isSignal": true; }; "placeholder": { "alias": "placeholder"; "required": false; "isSignal": true; }; "ariaLabel": { "alias": "ariaLabel"; "required": false; "isSignal": true; }; }, { "selectionChange": "selectionChange"; }, never, never, true, never>;
 }
 
 interface TreeNode {
@@ -916,8 +923,8 @@ interface Slot {
 }
 declare class Toaster {
     #private;
-    /** Accessible name of each toast's × button. */
-    readonly dismissLabel: _angular_core.InputSignal<string>;
+    /** Accessible name of each toast's × button. Defaults to the translated `omm.ui.toaster.dismiss`. */
+    readonly dismissLabel: _angular_core.InputSignal<string | undefined>;
     protected readonly service: ToastService;
     private readonly items;
     protected readonly toasts: _angular_core.Signal<Toast[]>;
@@ -1028,6 +1035,26 @@ declare class ThinkingOrb {
     static ɵcmp: _angular_core.ɵɵComponentDeclaration<ThinkingOrb, "omm-thinking-orb", never, { "state": { "alias": "state"; "required": false; "isSignal": true; }; "size": { "alias": "size"; "required": false; "isSignal": true; }; "speed": { "alias": "speed"; "required": false; "isSignal": true; }; "fps": { "alias": "fps"; "required": false; "isSignal": true; }; "paused": { "alias": "paused"; "required": false; "isSignal": true; }; "opts": { "alias": "opts"; "required": false; "isSignal": true; }; "label": { "alias": "label"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
 }
 
+interface ConfirmBaseOptions {
+    title?: string;
+    rejectLabel?: string;
+    /** Label of an optional checkbox rendered above the buttons. */
+    optionLabel?: string;
+    optionDefault?: boolean;
+}
+/**
+ * Options for {@link ConfirmService.confirmWithOption}. A `danger` confirm
+ * guards something destructive, so its button must name the action
+ * ("Delete", "Remove", "Overwrite"); the type makes `confirmLabel` required
+ * there instead of falling back to a generic "Confirm".
+ */
+type ConfirmOptions = ConfirmBaseOptions & ({
+    danger?: false;
+    confirmLabel?: string;
+} | {
+    danger: true;
+    confirmLabel: string;
+});
 /**
  * Displays a native HTML `<dialog>` confirmation prompt and resolves
  * a promise with the user's choice (`true` for confirm, `false` for reject).
@@ -1035,7 +1062,16 @@ declare class ThinkingOrb {
 declare class ConfirmService {
     private translate;
     /**
+     * Asks before something destructive (delete, remove, overwrite): the dialog
+     * gets the danger style and the confirm button says what will happen.
+     * @param message - Body text displayed inside the dialog.
+     * @param confirmLabel - Names the action, e.g. the translated "Delete".
+     * @returns `true` if the user confirmed, `false` otherwise.
+     */
+    confirmDestructive(message: string, confirmLabel: string, opts?: Omit<ConfirmBaseOptions, 'optionLabel' | 'optionDefault'>): Promise<boolean>;
+    /**
      * Shows a modal confirmation dialog and returns a promise that resolves to the user's choice.
+     * Not for destructive actions; use {@link confirmDestructive} for those.
      * @param message - Body text displayed inside the dialog.
      * @param title - Optional heading shown above the message.
      * @param confirmLabel - Custom label for the confirm button (defaults to translated "Confirm").
@@ -1047,14 +1083,7 @@ declare class ConfirmService {
      * Like `confirm`, but supports an optional checkbox rendered above the buttons.
      * Returns both the confirm result and the checkbox state.
      */
-    confirmWithOption(message: string, opts?: {
-        title?: string;
-        confirmLabel?: string;
-        rejectLabel?: string;
-        optionLabel?: string;
-        optionDefault?: boolean;
-        danger?: boolean;
-    }): Promise<{
+    confirmWithOption(message: string, opts?: ConfirmOptions): Promise<{
         confirmed: boolean;
         optionChecked: boolean;
     }>;
@@ -1123,4 +1152,4 @@ declare class Tooltip {
 }
 
 export { ActionBar, ActionBarService, BottomSheet, ButtonToggle, Calendar, Checkbox, CollectionTree, ConfirmAction, ConfirmService, CurrencyInput, CurrencyInputDirective, Datepicker, DatepickerService, DragSelect, DragSelectItemDirective, EnvironmentService, FileDrop, GrowingTextarea, List, ListItem, ListItemToggle, NewPassphrase, ORB_DEFAULTS, ORB_INTEGER_OPTIONS, PASSPHRASE_MIN_LENGTH, PinPad, RevealToggle, Select, TagsInput, ThemeService, ThemeToggle, ThinkingOrb, ToastService, Toaster, Tooltip, estimatePassphraseBits, injectActionBar, ratePassphrase, resolveOrb };
-export type { ActionBarAction, ActionBarGroupPosition, ActionWeight, Breakpoint, ButtonToggleOption, CalendarDay, CollectionTreeLabels, DragSelectOptions, OrbOptions, PassphraseMatch, PassphraseScore, SelectOption, ThemeMode, ThemeToggleLabels, ThinkingOrbState, Toast, ToastAction, ToastOptions, ToastRef, ToastType, TooltipPosition, TreeNode, WeekdayHeader };
+export type { ActionBarAction, ActionBarGroupPosition, ActionWeight, Breakpoint, ButtonToggleOption, CalendarDay, CollectionTreeLabels, ConfirmOptions, DragSelectOptions, OrbOptions, PassphraseMatch, PassphraseScore, SelectOption, ThemeMode, ThemeToggleLabels, ThinkingOrbState, Toast, ToastAction, ToastOptions, ToastRef, ToastType, TooltipPosition, TreeNode, WeekdayHeader };

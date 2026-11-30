@@ -14,19 +14,25 @@ instead of working around the library.
   in a dialog.
 - **One layout for phone and desktop.** Build a single centred column that
   works at 360 px and at 1800 px. Don't design separate phone and desktop
-  versions, and don't add extra panes because there is room. Use
-  `--breakpoint-*` / `EnvironmentService.breakpoint` to tune spacing, not to
-  switch to a different concept.
+  versions, and don't add extra panes because there is room. Use the
+  breakpoint mixins (`@use 'omm-ui/styles/breakpoints' as bp;`
+  `@include bp.below(tablet-portrait) { … }`) or
+  `EnvironmentService.breakpoint` to tune spacing, not to switch to a
+  different concept. Never hard-code widths in `@media`.
 - **Details sit behind a tap.** Secondary information and settings open in
   `omm-bottom-sheet` (use `panelOnWide` on desktop) or a `<dialog>`, so the
   main screen stays short.
 - **Undo is better than more controls.** For actions that destroy nothing
   (move, archive, reorder, mark), act right away and offer a toast with an undo
   action. Don't add a mode switch or settings toggle instead.
-- **Destructive actions are always confirmed.** Deleting or removing anything
-  goes through `ConfirmService.confirmWithOption(msg, { danger: true, … })`,
-  even when an undo would be possible. The confirm button names the action
-  (Delete, Remove), not "OK".
+- **Destructive actions are always confirmed.** Deleting, removing,
+  unsubscribing or overwriting anything goes through
+  `ConfirmService.confirmDestructive(msg, label)`, even when an undo would be
+  possible. `label` is the translated action ("Delete", "Remove"), never
+  "OK" or "Confirm". With a checkbox, use `confirmWithOption(msg, { danger:
+  true, confirmLabel, optionLabel })`; its type requires `confirmLabel`
+  whenever `danger` is set. `confirm()` is only for questions that destroy
+  nothing.
 - Don't add: shortcut legends, dense toolbars, multi-pane layouts, decorative
   dashboards or features that only work on one device.
 - **Exceptions per app.** This section is the default for every app. An app's
@@ -38,10 +44,11 @@ instead of working around the library.
 | Need | Use |
 | --- | --- |
 | Page actions, the main action (FAB) | `injectActionBar([...])` + one `<omm-action-bar>` in the shell |
-| Yes/no question | `ConfirmService.confirm()` / `confirmWithOption()` — never `window.confirm()` |
-| Feedback after an action, undo | `ToastService.toast()` + one `<omm-toaster>` in the root |
+| Yes/no question | `ConfirmService.confirm()`; destructive: `confirmDestructive()` — never `window.confirm()` |
+| Feedback after an action, undo | `ToastService.toast()` + one `<omm-toaster />` in the root template (without it no toast shows) |
 | Secondary content, pickers | `omm-bottom-sheet` |
-| Dropdown | `omm-select` (not a styled `<select>`) |
+| Dropdown | `omm-select` (not a styled `<select>`); without a visible label give it `[ariaLabel]` |
+| Slider, seek bar, volume | native `<input type="range">` (styled globally); never a `div role="slider"` |
 | Date | `omm-datepicker` |
 | Money | `omm-currency-input` / `ommCurrencyInput` |
 | Tags | `omm-tags-input` |
@@ -53,7 +60,8 @@ instead of working around the library.
 | Theme switch | `ThemeService`, `omm-theme-toggle` |
 | Tooltip | `ommTooltip` (not the `title` attribute) |
 | Auto-growing text field | `GrowingTextarea` |
-| Tabs | `@angular/aria` tabs (`ngTabs`, styled in `_aria.scss`) |
+| Charts | `_chart.scss` tokens and classes (see §3a); no chart colours of your own |
+| Tabs inside a page | `@angular/aria` tabs (`ngTabs`, styled in `_aria.scss`) |
 | Viewport, touch, on-screen keyboard | `EnvironmentService` signals |
 
 Plain `<button>`, `<input>`, `<textarea>` and `<dialog>` are already styled by
@@ -95,12 +103,26 @@ buttons over images, scans or tinted surfaces.
   `--omm-corner-{xs,s,,l,xl}`, and a nested box's corner is the outer corner
   minus the padding. **Type**: `h1`–`h4`, `--omm-font-size{-xl,-l,,-muted,-tiny}`,
   the weights `--omm-font-weight-{medium,strong}`, and `--omm-font-mono` for
-  data (file names, sizes, dates, keys). Don't use raw `px`/`rem` for these.
-- **Icons**: lucide only. Never set `[size]`. Use the default or
-  `data-size="xs|sm|lg|xl"`, which switches to touch sizes on its own.
+  data (file names, sizes, dates, keys). Don't use raw `px`/`rem`/`em` or
+  `bold` for these, and don't build an app-level type or spacing scale next to
+  the tokens. The font sizes are rem-based, so they don't compound when
+  nested. `--omm-font-monospace` is a full `font` shorthand for data blocks;
+  the UI font itself stays `--omm-font-family`.
+- **Muted text** uses `--omm-text-muted`, not `opacity`. Opacity drops the
+  contrast below the minimum.
+- **Error text** on the page surface uses `--omm-color-error`.
+  `--omm-on-surface-error` is only for text on `--omm-surface-error`.
+- **Icons**: lucide only, no text glyphs as icons. Never set `[size]`. Use the
+  default or `data-size="xs|sm|lg|xl"`, which switches to touch sizes on its
+  own, or `data-size="hero"` (64 px) for illustrative icons on login and empty
+  screens.
 - **Touch**: icon-only buttons get `--omm-touch-target` (44 px on touch
   devices) automatically. Use `.compact` only inside small things such as chip
-  remove buttons.
+  remove buttons. Don't add your own minimum sizes for buttons.
+- **Don't restyle library elements.** `button`, `input`, `dialog`, `.sr-only`
+  and the focus ring come from omm-ui. Use a variant (`.primary`, `.tertiary`,
+  `.outline`, `.icon`) instead of resetting border and background, and don't
+  redefine library classes. If no variant fits, raise it with the user.
 - **Overlays** that leave the app root (`position: fixed`, the top layer) pad
   themselves with `--omm-safe-area-*`.
 - **Branding.** An app may override only `--omm-font-family`, `--omm-font-mono`,
@@ -109,6 +131,55 @@ buttons over images, scans or tinted surfaces.
   the accent. An app doesn't redefine any other `--omm-*` token and doesn't add
   new tokens under the `--omm-` prefix. App-specific tokens use the app's own
   prefix and are built from `--omm-*` tokens.
+
+## 3a. Charts: monochrome
+
+Charts follow the same calm rules: a chart is only on a screen when the app's
+`CLAUDE.md` allows it (see §1). Where one is allowed, it looks like this.
+Tokens and helper classes are in `_chart.scss`; the playground's Charts page
+shows every pattern.
+
+- **No hues for series.** Series are steps of the text colour:
+  `--omm-chart-1` … `--omm-chart-3`, strongest first, and `--omm-chart-4` for
+  empty cells and tracks. Use no more than three series plus the highlight.
+  With more categories, group the rest into "Other" or show a list with values
+  instead of a chart.
+- **One solid highlight.** The value the screen is about (current period,
+  selected or hovered bar, the biggest share) is `--omm-chart-ink`. Everything
+  else is a step back.
+- **Comparisons are hatched or dashed.** Previous period, forecast and budget
+  use `data-tone="hatch"` (`--omm-chart-hatch`), and reference lines (average,
+  target) use `.omm-chart-rule`.
+- **Colour only for change.** `--omm-chart-up` / `--omm-chart-down` colour
+  the small delta under a figure (`.omm-chart-delta[data-trend]`), never a
+  series. The accent is not used in charts.
+- **Shapes.**
+  - Bars: `.omm-chart-bars` holds `.omm-chart-mark`s; set `--value` (0 to 1)
+    and `data-tone` on each mark.
+  - Distributions (per hour, per day): `.omm-chart-cells` with `--columns`
+    and a `data-level` from 0 to 4 on each cell.
+  - Lines: a 1.5 px `--omm-chart-ink` stroke with
+    `vector-effect: non-scaling-stroke`, over `.omm-chart-hairlines` clipped
+    to the area. Never a solid area fill.
+  - Shares of a whole: one stacked bar plus a legend, not a donut or pie.
+- **Text.** Put a figure on top (`.omm-chart-figure`, with
+  `.omm-chart-delta` under it) and keep labels small
+  (`.omm-chart-label`, `.omm-chart-legend` with `.omm-chart-swatch`). Don't
+  add axis boxes or gridlines; when a scale is needed, use
+  `--omm-chart-grid` hairlines.
+- **SVG charts** (from a library such as Unovis) set `fill` and `stroke` from
+  the same tokens. For hatching in SVG, define a pattern once:
+  `<pattern id="omm-hatch" width="5" height="5" patternUnits="userSpaceOnUse"
+  patternTransform="rotate(45)"><rect width="1.5" height="5"
+  style="fill: var(--omm-chart-1)"/></pattern>`, and use `fill="url(#omm-hatch)"`.
+  If a library can only take plain colour values, read the resolved token with
+  `getComputedStyle` at runtime. Never hard-code a hex fallback.
+- **Accessible.** A chart is `role="img"` with an `aria-label` that states
+  what it shows ("Spend by quarter, Q4 highest"), or it comes with the numbers
+  as a visually hidden table. Tone and hatching keep series apart without
+  relying on colour.
+- **Exception: user-chosen colours.** Colours that users pick for their own
+  data (category colours, for example) are data, not styling, and may stay.
 
 ## 4. Motion
 
@@ -146,9 +217,13 @@ buttons over images, scans or tinted surfaces.
 - **Validation errors** appear inline at the field, in `--omm-color-error`,
   and the field gets `aria-invalid` and `aria-describedby` pointing at the
   message.
-- **Failures of async or background actions** (sync, backup, import) appear
-  as `ToastService.toast(msg, 'error')`, with a retry action when retrying
-  makes sense.
+- **Failures of async or background actions** (save, delete, sync, backup,
+  import, download) appear as `ToastService.toast(msg, 'error')`, with a retry
+  action when retrying makes sense. Every awaited write has a `catch` that
+  tells the user. A `catch` that only resets a busy flag or logs is a bug.
+- **Show translated messages, not exceptions.** Map errors to a translated
+  key. Never put `e.message`, `String(e)` or an `Error` object into a toast or
+  template.
 - Success feedback uses a toast only when the result isn't already visible on
   screen.
 - Never use `alert()`, `window.confirm()` or `console` as user feedback.
@@ -156,7 +231,10 @@ buttons over images, scans or tinted surfaces.
 ## 6. Accessibility
 
 - Every control has an accessible name. For an input without a visible label,
-  use a `<label class="sr-only">`.
+  use a `<label class="sr-only">`; a placeholder is not a label. An icon-only
+  button gets `[attr.aria-label]` (translated); `title` doesn't count.
+- Clickable rows are `<button>`s or `omm-list-item`s, not `<div tabindex>`
+  with a click handler.
 - Use native elements (`<button>`, `<dialog>`, `popover`) and `@angular/aria`
   before writing ARIA by hand.
 - Keep the focus outline (`:focus-visible`), and don't put `outline: none`
