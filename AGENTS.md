@@ -7,21 +7,21 @@ installation; this file covers how to use the library.
 If a rule here conflicts with something an app wants, raise it with the user
 instead of working around the library.
 
-## 1. Layout: calm, one layout
+## 1. Layout
 
 - **One decision per screen, one primary action.** A screen asks the user one
   thing. If it needs a second decision, that goes on its own step, in a sheet or
   in a dialog.
-- **One layout for phone and desktop.** Build a single centred column that
-  works at 360 px and at 1800 px. Don't design separate phone and desktop
-  versions, and don't add extra panes because there is room. Use the
-  breakpoint mixins (`@use 'omm-ui/styles/breakpoints' as bp;`
+- **Use the available space well.** A layout makes the most of the screen it
+  is on: a phone gets one column, a wide window may show a list next to its
+  details or a side pane next to the content, instead of stretching one column
+  or leaving the space empty. Switch layouts with the breakpoint mixins
+  (`@use 'omm-ui/styles/breakpoints' as bp;`
   `@include bp.below(tablet-portrait) { … }`) or
-  `EnvironmentService.breakpoint` to tune spacing, not to switch to a
-  different concept. Never hard-code widths in `@media`.
-- **Details sit behind a tap.** Secondary information and settings open in
-  `omm-bottom-sheet` (use `panelOnWide` on desktop) or a `<dialog>`, so the
-  main screen stays short.
+  `EnvironmentService.breakpoint`. Never hard-code widths in `@media`.
+- **Details sit behind a tap where space is short.** On a narrow screen,
+  secondary information and settings open in `omm-bottom-sheet` or a
+  `<dialog>`; where there is room they may sit beside the content instead.
 - **Undo is better than more controls.** For actions that destroy nothing
   (move, archive, reorder, mark), act right away and offer a toast with an undo
   action. Don't add a mode switch or settings toggle instead.
@@ -33,8 +33,8 @@ instead of working around the library.
   true, confirmLabel, optionLabel })`; its type requires `confirmLabel`
   whenever `danger` is set. `confirm()` is only for questions that destroy
   nothing.
-- Don't add: shortcut legends, dense toolbars, multi-pane layouts, decorative
-  dashboards or features that only work on one device.
+- Don't add: shortcut legends, dense toolbars, decorative dashboards or
+  features that only work on one device.
 - **Exceptions per app.** This section is the default for every app. An app's
   own `CLAUDE.md` may allow specific exceptions, such as a table or chart on an
   overview screen. Without such a written exception, the rules above apply.
@@ -132,6 +132,14 @@ buttons over images, scans or tinted surfaces.
   the accent. An app doesn't redefine any other `--omm-*` token and doesn't add
   new tokens under the `--omm-` prefix. App-specific tokens use the app's own
   prefix and are built from `--omm-*` tokens.
+- **Component hooks.** These are meant to be set by apps, on the component or
+  a container, to fit a component into a layout:
+  `--omm-action-bar-{height,offset,gap,fab-size,item-size,group-padding}`,
+  `--omm-toaster-{offset,width,corner}`,
+  `--omm-list-highlight-{corner,inset,inset-block,inset-inline}` and
+  `--omm-scrollbar-{outer-size,inner-size,thumb-color,thumb-color-hover,track-color}`.
+  Values come from tokens (spacing, corners, colours), not raw numbers, except
+  sizes the layout itself defines.
 
 ## 3a. Charts: monochrome
 

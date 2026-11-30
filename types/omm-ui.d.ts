@@ -240,8 +240,9 @@ declare class PinPad implements ControlValueAccessor {
     #private;
     /** Fixed PIN length: the number of outlined slots, and the auto-submit threshold. */
     readonly length: _angular_core.InputSignal<number>;
-    /** Accessible name for the keypad group and the current entry length. */
-    readonly ariaLabel: _angular_core.InputSignal<string>;
+    /** Accessible name for the keypad group; defaults to the translated "PIN entry". */
+    readonly ariaLabel: _angular_core.InputSignal<string | undefined>;
+    protected readonly defaultAriaLabel: _angular_core.Signal<any>;
     /** Focus the keypad on first render so a physical keyboard works immediately. */
     readonly autofocus: _angular_core.InputSignalWithTransform<boolean, string | boolean>;
     /**
@@ -421,6 +422,14 @@ declare class FileDrop {
     onDrop(event: DragEvent): void;
     onBodyDragOver(event: DragEvent): void;
     onBodyDrop(event: DragEvent): void;
+    /**
+     * The drag ended without crossing the overlay (dropped elsewhere, cancelled,
+     * or left the window): hide the overlay. A dragleave whose relatedTarget is
+     * null at (or past) the viewport edge leaves the window; the edge check keeps
+     * engines that leave relatedTarget empty on every dragleave from hiding it.
+     */
+    onWindowDragLeave(event: DragEvent): void;
+    onDragFinished(): void;
     dragLeave(event: DragEvent): void;
     active: _angular_core.WritableSignal<boolean>;
     onFileDrop(event: DragEvent): void;
@@ -440,14 +449,19 @@ declare class DragSelectItemDirective {
 }
 declare class DragSelect {
     #private;
+    /** Pointer travel (px) before a press becomes a drag; less is a click. */
+    static readonly DRAG_THRESHOLD_PX = 4;
     items: _angular_core.Signal<readonly DragSelectItemDirective[]>;
     selectables: _angular_core.InputSignal<readonly HTMLElement[] | undefined>;
     yuvDragSelect: _angular_core.InputSignal<DragSelectOptions | undefined>;
+    /** The press passed the threshold and a drag began (the event that crossed it). */
+    dragSelectStart: _angular_core.OutputEmitterRef<PointerEvent>;
     dragSelectChange: _angular_core.OutputEmitterRef<number[]>;
     dragSelect: _angular_core.OutputEmitterRef<number[]>;
+    constructor();
     onPointerDown(event: PointerEvent): void;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<DragSelect, never>;
-    static ɵdir: _angular_core.ɵɵDirectiveDeclaration<DragSelect, "[ommDragSelect]", never, { "selectables": { "alias": "selectables"; "required": false; "isSignal": true; }; "yuvDragSelect": { "alias": "yuvDragSelect"; "required": false; "isSignal": true; }; }, { "dragSelectChange": "dragSelectChange"; "dragSelect": "dragSelect"; }, ["items"], never, true, never>;
+    static ɵdir: _angular_core.ɵɵDirectiveDeclaration<DragSelect, "[ommDragSelect]", never, { "selectables": { "alias": "selectables"; "required": false; "isSignal": true; }; "yuvDragSelect": { "alias": "yuvDragSelect"; "required": false; "isSignal": true; }; }, { "dragSelectStart": "dragSelectStart"; "dragSelectChange": "dragSelectChange"; "dragSelect": "dragSelect"; }, ["items"], never, true, never>;
 }
 
 declare class ListItem<T> implements FocusableOption {
@@ -490,6 +504,15 @@ declare class List<T> {
      * keep "click to open" semantics (e.g. a photo grid). Default false.
      */
     activateOnClick: _angular_core.InputSignalWithTransform<boolean, unknown>;
+    /**
+     * Keeps rows selected across re-creation. By default the selection follows
+     * row instances, so a row that the `@for` re-creates (because its `track`
+     * expression changed, e.g. an id plus an updated-at stamp) drops out of the
+     * selection. With a key, a new row whose value has the key of a selected
+     * row that went away takes its place. Example: `[selectionKey]="byId"` with
+     * `byId = (item: Photo) => item.id`.
+     */
+    selectionKey: _angular_core.InputSignal<((value: T) => unknown) | null>;
     itemActivate: _angular_core.OutputEmitterRef<T>;
     selectionChange: _angular_core.OutputEmitterRef<T[]>;
     selectionModeChange: _angular_core.OutputEmitterRef<boolean>;
@@ -497,7 +520,8 @@ declare class List<T> {
     items: _angular_core.Signal<readonly ListItem<T>[]>;
     selectableEls: _angular_core.Signal<HTMLElement[]>;
     activeIndex: _angular_core.WritableSignal<number>;
-    selection: _angular_core.WritableSignal<ReadonlySet<number>>;
+    /** Positions of the selected rows in the current `items()`. */
+    readonly selection: _angular_core.Signal<ReadonlySet<number>>;
     readonly selectionMode: _angular_core.WritableSignal<boolean>;
     /** Row under the pointer, or -1. Drives the hover highlight. */
     protected readonly highlightIndex: _angular_core.WritableSignal<number>;
@@ -505,6 +529,13 @@ declare class List<T> {
     private readonly highlight;
     keyManager: FocusKeyManager<ListItem<T>>;
     isSelected(index: number): boolean;
+    /** Whether this row is selected. */
+    isItemSelected(item: ListItem<T>): boolean;
+    /**
+     * Makes a row the active (tabbable) one without focusing it, and moves the
+     * key manager along, so arrow keys continue from there.
+     */
+    setActiveIndex(index: number): void;
     onKeyDown(event: KeyboardEvent): void;
     handleItemClick(index: number, event: MouseEvent): void;
     /**
@@ -517,6 +548,8 @@ declare class List<T> {
     clearSelection(): void;
     enterSelectionMode(index: number): void;
     exitSelectionMode(): void;
+    /** A drag passed the threshold: with Ctrl/Meta held it adds to the selection. */
+    onDragSelectStart(event: PointerEvent): void;
     onDragSelectChange(indices: number[]): void;
     /**
      * Pointer moved onto something inside the list: move the hover highlight to
@@ -537,7 +570,7 @@ declare class List<T> {
     /** Whether the keyboard (not the pointer) put the highlight where it is. */
     protected readonly highlightByKeyboard: _angular_core.WritableSignal<boolean>;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<List<any>, never>;
-    static ɵcmp: _angular_core.ɵɵComponentDeclaration<List<any>, "omm-list", never, { "multi": { "alias": "multi"; "required": false; "isSignal": true; }; "activateOnClick": { "alias": "activateOnClick"; "required": false; "isSignal": true; }; }, { "itemActivate": "itemActivate"; "selectionChange": "selectionChange"; "selectionModeChange": "selectionModeChange"; }, ["items"], ["*"], true, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<List<any>, "omm-list", never, { "multi": { "alias": "multi"; "required": false; "isSignal": true; }; "activateOnClick": { "alias": "activateOnClick"; "required": false; "isSignal": true; }; "selectionKey": { "alias": "selectionKey"; "required": false; "isSignal": true; }; }, { "itemActivate": "itemActivate"; "selectionChange": "selectionChange"; "selectionModeChange": "selectionModeChange"; }, ["items"], ["*"], true, never>;
 }
 
 /**
@@ -574,7 +607,7 @@ interface SelectOption<T> {
  * rolls up into the trigger. This class only tells the CSS where the
  * highlight goes and which way it is moving.
  */
-declare class Select<T = any> implements ControlValueAccessor {
+declare class Select<T = any> implements ControlValueAccessor, Validator {
     #private;
     readonly options: _angular_core.InputSignal<SelectOption<T>[]>;
     readonly required: _angular_core.InputSignal<boolean>;
@@ -585,7 +618,9 @@ declare class Select<T = any> implements ControlValueAccessor {
      * readers announce it together with the current value ("Category, Food").
      */
     readonly ariaLabel: _angular_core.InputSignal<string | undefined>;
-    readonly selectionChange: _angular_core.OutputEmitterRef<SelectOption<T> | null>;
+    readonly selectionChange: _angular_core.OutputEmitterRef<T | null>;
+    /** Disabled by the `disabled` input or by a disabled form control. */
+    protected readonly isDisabled: _angular_core.Signal<boolean>;
     readonly optionsContainerMaxHeight = 300;
     /** Rows after this many enter together, so long lists don't trickle in. */
     protected readonly maxStagger = 8;
@@ -608,13 +643,15 @@ declare class Select<T = any> implements ControlValueAccessor {
     protected readonly valueId: string;
     protected readonly displayValue: _angular_core.Signal<string>;
     private onChange;
+    private onValidatorChange;
     private onTouched;
     constructor();
     writeValue(value: T): void;
-    registerOnChange(fn: (value: SelectOption<T> | null) => void): void;
+    registerOnChange(fn: (value: T | null) => void): void;
     registerOnTouched(fn: () => void): void;
-    setDisabledState(_: boolean): void;
+    setDisabledState(isDisabled: boolean): void;
     validate(_: AbstractControl): ValidationErrors | null;
+    registerOnValidatorChange(fn: () => void): void;
     protected onTriggerClick(): void;
     protected onTriggerKeydown(event: KeyboardEvent): void;
     protected onOptionClick(option: SelectOption<T>, evt: Event): void;

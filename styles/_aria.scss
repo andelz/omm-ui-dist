@@ -29,7 +29,9 @@
         height: 2px;
     }
 }
-[ngTab][aria-selected="false"]:focus {
+[ngTab][aria-selected="false"]:focus,
+// The selected tab is the one Tab lands on: it needs the ring too.
+[ngTab][aria-selected="true"]:focus-visible {
     outline-offset: -8px;
     border-radius: 0.7rem;
     outline: 2px solid var(--omm-accent);

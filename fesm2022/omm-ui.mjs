@@ -1,13 +1,13 @@
 import * as i0 from '@angular/core';
-import { input, output, Component, Injectable, inject, ElementRef, Renderer2, DestroyRef, effect, Directive, signal, computed, isSignal, viewChild, untracked, ViewEncapsulation, booleanAttribute, ChangeDetectionStrategy, model, forwardRef, LOCALE_ID, afterNextRender, ChangeDetectorRef, HostListener, contentChildren, viewChildren, afterRenderEffect, contentChild } from '@angular/core';
+import { input, output, Component, Injectable, inject, ElementRef, Renderer2, DestroyRef, effect, Directive, signal, computed, isSignal, viewChild, untracked, ViewEncapsulation, booleanAttribute, ChangeDetectionStrategy, model, forwardRef, LOCALE_ID, afterNextRender, ChangeDetectorRef, HostListener, contentChildren, Injector, viewChildren, afterRenderEffect, contentChild } from '@angular/core';
 import * as i1 from 'lucide-angular';
 import { LucideAngularModule, Check, Minus, DeleteIcon, ChevronsRightIcon, ChevronRightIcon, ChevronsLeftIcon, ChevronLeftIcon, Calendar1Icon, MonitorUp, ChevronDown, PlusIcon, Trash2Icon, ChevronDownIcon, XIcon, SunIcon, MoonIcon, MonitorIcon } from 'lucide-angular';
 import { NgTemplateOutlet } from '@angular/common';
 import { NG_VALUE_ACCESSOR, NG_VALIDATORS, FormsModule } from '@angular/forms';
 import * as i1$1 from '@ngx-translate/core';
-import { TranslateService, TranslatePipe, TranslateModule, _ } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe, _, TranslateModule } from '@ngx-translate/core';
+import { toSignal, takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FocusKeyManager } from '@angular/cdk/a11y';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Combobox, ComboboxInput, ComboboxPopupContainer } from '@angular/aria/combobox';
 import { Option, Listbox } from '@angular/aria/listbox';
 import * as i2 from '@angular/cdk/overlay';
@@ -54,6 +54,23 @@ const EDGE_PX = 4;
 /** How far (px) the text slides when the tooltip moves to another trigger. */
 const SHIFT_PX = 12;
 const TOOLTIP_ID = 'omm-tooltip';
+/** Adds the tooltip to the trigger's `aria-describedby`, keeping ids already there. */
+function addDescribedBy(el) {
+    const ids = (el.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean);
+    if (!ids.includes(TOOLTIP_ID))
+        ids.push(TOOLTIP_ID);
+    el.setAttribute('aria-describedby', ids.join(' '));
+}
+/** Takes only the tooltip back out of `aria-describedby`. */
+function removeDescribedBy(el) {
+    const ids = (el.getAttribute('aria-describedby') ?? '')
+        .split(/\s+/)
+        .filter((id) => id && id !== TOOLTIP_ID);
+    if (ids.length)
+        el.setAttribute('aria-describedby', ids.join(' '));
+    else
+        el.removeAttribute('aria-describedby');
+}
 /**
  * True when the browser supports the Popover API, which renders the tooltip in
  * the top layer (no overflow clipping). Checked per directive so tests can stub it.
@@ -171,8 +188,9 @@ class TooltipController {
             this.#setLabel(text, width, { x: 0, y: 0 });
         }
         if (this.#active !== client) {
-            this.#active?.trigger.removeAttribute('aria-describedby');
-            trigger.setAttribute('aria-describedby', TOOLTIP_ID);
+            if (this.#active)
+                removeDescribedBy(this.#active.trigger);
+            addDescribedBy(trigger);
         }
         this.#active = client;
         this.#center = center;
@@ -202,7 +220,8 @@ class TooltipController {
         catch {
             // Not open: nothing to do.
         }
-        this.#active?.trigger.removeAttribute('aria-describedby');
+        if (this.#active)
+            removeDescribedBy(this.#active.trigger);
         this.#active = null;
         // Remove the elements once the fade-out has finished, so an idle page holds
         // no tooltip nodes. A show before then cancels this.
@@ -425,10 +444,13 @@ class Tooltip {
         // Fallback: no Popover API. A native `title` never shows on touch, so expose
         // the text via both `title` (pointer hover) and `aria-label` (assistive tech).
         if (!supportsPopover()) {
+            // An aria-label the trigger already has names it better: keep it.
+            const ownsLabel = !trigger.hasAttribute('aria-label');
             effect(() => {
                 const text = this.ommTooltip();
                 this.#renderer.setAttribute(trigger, 'title', text);
-                this.#renderer.setAttribute(trigger, 'aria-label', text);
+                if (ownsLabel)
+                    this.#renderer.setAttribute(trigger, 'aria-label', text);
             });
             return;
         }
@@ -1165,8 +1187,9 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
 class PinPad {
     /** Fixed PIN length: the number of outlined slots, and the auto-submit threshold. */
     length = input(4, ...(ngDevMode ? [{ debugName: "length" }] : /* istanbul ignore next */ []));
-    /** Accessible name for the keypad group and the current entry length. */
-    ariaLabel = input('PIN entry', ...(ngDevMode ? [{ debugName: "ariaLabel" }] : /* istanbul ignore next */ []));
+    /** Accessible name for the keypad group; defaults to the translated "PIN entry". */
+    ariaLabel = input(...(ngDevMode ? [undefined, { debugName: "ariaLabel" }] : /* istanbul ignore next */ []));
+    defaultAriaLabel = toSignal(inject(TranslateService).stream(_('omm.ui.pin-pad.label')), { initialValue: '' });
     /** Focus the keypad on first render so a physical keyboard works immediately. */
     autofocus = input(true, { ...(ngDevMode ? { debugName: "autofocus" } : /* istanbul ignore next */ {}), transform: (v) => v !== false && v !== 'false' });
     /**
@@ -1241,6 +1264,10 @@ class PinPad {
             e.preventDefault();
         }
         else if (e.key === 'Enter') {
+            // Enter on a focused key button activates that button (types its digit);
+            // only Enter on the keypad itself submits.
+            if (e.target !== this.#host.nativeElement)
+                return;
             this.submitted.emit();
         }
     }
@@ -1250,17 +1277,17 @@ class PinPad {
         this.onChange(next);
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: PinPad, deps: [], target: i0.ɵɵFactoryTarget.Component });
-    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.2.7", type: PinPad, isStandalone: true, selector: "omm-pin-pad", inputs: { length: { classPropertyName: "length", publicName: "length", isSignal: true, isRequired: false, transformFunction: null }, ariaLabel: { classPropertyName: "ariaLabel", publicName: "ariaLabel", isSignal: true, isRequired: false, transformFunction: null }, autofocus: { classPropertyName: "autofocus", publicName: "autofocus", isSignal: true, isRequired: false, transformFunction: null }, verifying: { classPropertyName: "verifying", publicName: "verifying", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { filled: "filled", submitted: "submitted" }, host: { attributes: { "role": "group", "tabindex": "0" }, listeners: { "keydown": "onKeydown($event)" }, properties: { "attr.aria-label": "ariaLabel()", "attr.aria-disabled": "disabled()" }, classAttribute: "omm-pin-pad" }, providers: [
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.2.7", type: PinPad, isStandalone: true, selector: "omm-pin-pad", inputs: { length: { classPropertyName: "length", publicName: "length", isSignal: true, isRequired: false, transformFunction: null }, ariaLabel: { classPropertyName: "ariaLabel", publicName: "ariaLabel", isSignal: true, isRequired: false, transformFunction: null }, autofocus: { classPropertyName: "autofocus", publicName: "autofocus", isSignal: true, isRequired: false, transformFunction: null }, verifying: { classPropertyName: "verifying", publicName: "verifying", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { filled: "filled", submitted: "submitted" }, host: { attributes: { "role": "group", "tabindex": "0" }, listeners: { "keydown": "onKeydown($event)" }, properties: { "attr.aria-label": "ariaLabel() || defaultAriaLabel()", "attr.aria-disabled": "disabled()" }, classAttribute: "omm-pin-pad" }, providers: [
             {
                 provide: NG_VALUE_ACCESSOR,
                 useExisting: forwardRef(() => PinPad),
                 multi: true,
             },
-        ], ngImport: i0, template: "<div class=\"pin-display\" [class.verifying]=\"verifying()\" aria-hidden=\"true\">\r\n  @for (i of slots(); track i) {\r\n  <span class=\"pin-dot\" [class.filled]=\"i < value().length\" [style.--i]=\"i\"></span>\r\n  }\r\n</div>\r\n\r\n<div class=\"pin-keys\">\r\n  @for (k of keys; track k) {\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press(k)\" [disabled]=\"disabled()\" [attr.aria-label]=\"k\">\r\n    {{ k }}\r\n  </button>\r\n  }\r\n  <span class=\"pin-key-spacer\" aria-hidden=\"true\"></span>\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press('0')\" [disabled]=\"disabled()\" aria-label=\"0\">\r\n    0\r\n  </button>\r\n  <button type=\"button\" class=\"pin-key pin-backspace\" (click)=\"backspace()\" [disabled]=\"disabled()\" aria-label=\"Delete\">\r\n    <lucide-icon [img]=\"resetIcon\" data-size=\"xl\" />\r\n  </button>\r\n</div>", styles: [":host{display:flex;flex-direction:column;gap:var(--omm-spacing-xl);outline:none}.pin-display{display:flex;align-items:center;justify-content:space-around;padding-inline:var(--omm-spacing);min-height:1.25rem}.pin-dot{width:1rem;height:1rem;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;transition:background-color .12s ease,border-color .12s ease}.pin-dot.filled{background:var(--omm-accent, currentColor);border-color:var(--omm-accent, currentColor);animation:pin-dot-fill .15s ease-out}@keyframes pin-dot-fill{0%{transform:scale(.55)}to{transform:scale(1)}}.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify{0%,to{transform:scale(1);opacity:1}40%{transform:scale(.25);opacity:.65}}@media(prefers-reduced-motion:reduce){.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify-reduced .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify-reduced{0%,to{opacity:1}50%{opacity:.6}}}.pin-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--omm-spacing)}.pin-key{display:flex;align-items:center;-webkit-user-select:none;user-select:none;justify-content:center;line-height:1;font-size:var(--h2);background:none;border:none;border-radius:999px;padding:var(--omm-spacing) calc(var(--omm-spacing) * 1.5);cursor:pointer;transition:background-color .12s ease}.pin-key:hover:not(:disabled){background:color-mix(in srgb,currentColor 10%,transparent)}.pin-key:active:not(:disabled){background:color-mix(in srgb,currentColor 18%,transparent)}.pin-key:disabled{opacity:.4;cursor:default}.pin-key-spacer{pointer-events:none}.pin-backspace{color:var(--omm-text-muted)}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }] });
+        ], ngImport: i0, template: "<div class=\"pin-display\" [class.verifying]=\"verifying()\" aria-hidden=\"true\">\r\n  @for (i of slots(); track i) {\r\n  <span class=\"pin-dot\" [class.filled]=\"i < value().length\" [style.--i]=\"i\"></span>\r\n  }\r\n</div>\r\n<span class=\"sr-only\" aria-live=\"polite\">{{ 'omm.ui.pin-pad.progress' | translate: { n: value().length, total: length() } }}</span>\r\n\r\n<div class=\"pin-keys\">\r\n  @for (k of keys; track k) {\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press(k)\" [disabled]=\"disabled()\" [attr.aria-label]=\"k\">\r\n    {{ k }}\r\n  </button>\r\n  }\r\n  <span class=\"pin-key-spacer\" aria-hidden=\"true\"></span>\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press('0')\" [disabled]=\"disabled()\" aria-label=\"0\">\r\n    0\r\n  </button>\r\n  <button type=\"button\" class=\"pin-key pin-backspace\" (click)=\"backspace()\" [disabled]=\"disabled()\" [attr.aria-label]=\"'omm.ui.pin-pad.delete' | translate\">\r\n    <lucide-icon [img]=\"resetIcon\" data-size=\"xl\" />\r\n  </button>\r\n</div>", styles: [":host{display:flex;flex-direction:column;gap:var(--omm-spacing-xl);outline:none}:host(:focus-visible){outline:2px solid var(--omm-accent);outline-offset:2px}.pin-display{display:flex;align-items:center;justify-content:space-around;padding-inline:var(--omm-spacing);min-height:1.25rem}.pin-dot{width:1rem;height:1rem;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;transition:background-color .12s ease,border-color .12s ease}.pin-dot.filled{background:var(--omm-accent, currentColor);border-color:var(--omm-accent, currentColor);animation:pin-dot-fill .15s ease-out}@keyframes pin-dot-fill{0%{transform:scale(.55)}to{transform:scale(1)}}.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify{0%,to{transform:scale(1);opacity:1}40%{transform:scale(.25);opacity:.65}}@media(prefers-reduced-motion:reduce){.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify-reduced .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify-reduced{0%,to{opacity:1}50%{opacity:.6}}}.pin-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--omm-spacing)}.pin-key{display:flex;align-items:center;-webkit-user-select:none;user-select:none;justify-content:center;line-height:1;font-size:var(--h2);background:none;border:none;border-radius:999px;padding:var(--omm-spacing) calc(var(--omm-spacing) * 1.5);cursor:pointer;transition:background-color .12s ease}.pin-key:hover:not(:disabled){background:color-mix(in srgb,currentColor 10%,transparent)}.pin-key:active:not(:disabled){background:color-mix(in srgb,currentColor 18%,transparent)}.pin-key:disabled{opacity:.4;cursor:default}.pin-key-spacer{pointer-events:none}.pin-backspace{color:var(--omm-text-muted)}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }, { kind: "pipe", type: TranslatePipe, name: "translate" }] });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: PinPad, decorators: [{
             type: Component,
-            args: [{ selector: 'omm-pin-pad', standalone: true, imports: [LucideAngularModule], providers: [
+            args: [{ selector: 'omm-pin-pad', standalone: true, imports: [LucideAngularModule, TranslatePipe], providers: [
                         {
                             provide: NG_VALUE_ACCESSOR,
                             useExisting: forwardRef(() => PinPad),
@@ -1270,10 +1297,10 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                         class: 'omm-pin-pad',
                         role: 'group',
                         tabindex: '0',
-                        '[attr.aria-label]': 'ariaLabel()',
+                        '[attr.aria-label]': 'ariaLabel() || defaultAriaLabel()',
                         '[attr.aria-disabled]': 'disabled()',
                         '(keydown)': 'onKeydown($event)',
-                    }, template: "<div class=\"pin-display\" [class.verifying]=\"verifying()\" aria-hidden=\"true\">\r\n  @for (i of slots(); track i) {\r\n  <span class=\"pin-dot\" [class.filled]=\"i < value().length\" [style.--i]=\"i\"></span>\r\n  }\r\n</div>\r\n\r\n<div class=\"pin-keys\">\r\n  @for (k of keys; track k) {\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press(k)\" [disabled]=\"disabled()\" [attr.aria-label]=\"k\">\r\n    {{ k }}\r\n  </button>\r\n  }\r\n  <span class=\"pin-key-spacer\" aria-hidden=\"true\"></span>\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press('0')\" [disabled]=\"disabled()\" aria-label=\"0\">\r\n    0\r\n  </button>\r\n  <button type=\"button\" class=\"pin-key pin-backspace\" (click)=\"backspace()\" [disabled]=\"disabled()\" aria-label=\"Delete\">\r\n    <lucide-icon [img]=\"resetIcon\" data-size=\"xl\" />\r\n  </button>\r\n</div>", styles: [":host{display:flex;flex-direction:column;gap:var(--omm-spacing-xl);outline:none}.pin-display{display:flex;align-items:center;justify-content:space-around;padding-inline:var(--omm-spacing);min-height:1.25rem}.pin-dot{width:1rem;height:1rem;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;transition:background-color .12s ease,border-color .12s ease}.pin-dot.filled{background:var(--omm-accent, currentColor);border-color:var(--omm-accent, currentColor);animation:pin-dot-fill .15s ease-out}@keyframes pin-dot-fill{0%{transform:scale(.55)}to{transform:scale(1)}}.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify{0%,to{transform:scale(1);opacity:1}40%{transform:scale(.25);opacity:.65}}@media(prefers-reduced-motion:reduce){.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify-reduced .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify-reduced{0%,to{opacity:1}50%{opacity:.6}}}.pin-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--omm-spacing)}.pin-key{display:flex;align-items:center;-webkit-user-select:none;user-select:none;justify-content:center;line-height:1;font-size:var(--h2);background:none;border:none;border-radius:999px;padding:var(--omm-spacing) calc(var(--omm-spacing) * 1.5);cursor:pointer;transition:background-color .12s ease}.pin-key:hover:not(:disabled){background:color-mix(in srgb,currentColor 10%,transparent)}.pin-key:active:not(:disabled){background:color-mix(in srgb,currentColor 18%,transparent)}.pin-key:disabled{opacity:.4;cursor:default}.pin-key-spacer{pointer-events:none}.pin-backspace{color:var(--omm-text-muted)}\n"] }]
+                    }, template: "<div class=\"pin-display\" [class.verifying]=\"verifying()\" aria-hidden=\"true\">\r\n  @for (i of slots(); track i) {\r\n  <span class=\"pin-dot\" [class.filled]=\"i < value().length\" [style.--i]=\"i\"></span>\r\n  }\r\n</div>\r\n<span class=\"sr-only\" aria-live=\"polite\">{{ 'omm.ui.pin-pad.progress' | translate: { n: value().length, total: length() } }}</span>\r\n\r\n<div class=\"pin-keys\">\r\n  @for (k of keys; track k) {\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press(k)\" [disabled]=\"disabled()\" [attr.aria-label]=\"k\">\r\n    {{ k }}\r\n  </button>\r\n  }\r\n  <span class=\"pin-key-spacer\" aria-hidden=\"true\"></span>\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press('0')\" [disabled]=\"disabled()\" aria-label=\"0\">\r\n    0\r\n  </button>\r\n  <button type=\"button\" class=\"pin-key pin-backspace\" (click)=\"backspace()\" [disabled]=\"disabled()\" [attr.aria-label]=\"'omm.ui.pin-pad.delete' | translate\">\r\n    <lucide-icon [img]=\"resetIcon\" data-size=\"xl\" />\r\n  </button>\r\n</div>", styles: [":host{display:flex;flex-direction:column;gap:var(--omm-spacing-xl);outline:none}:host(:focus-visible){outline:2px solid var(--omm-accent);outline-offset:2px}.pin-display{display:flex;align-items:center;justify-content:space-around;padding-inline:var(--omm-spacing);min-height:1.25rem}.pin-dot{width:1rem;height:1rem;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;transition:background-color .12s ease,border-color .12s ease}.pin-dot.filled{background:var(--omm-accent, currentColor);border-color:var(--omm-accent, currentColor);animation:pin-dot-fill .15s ease-out}@keyframes pin-dot-fill{0%{transform:scale(.55)}to{transform:scale(1)}}.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify{0%,to{transform:scale(1);opacity:1}40%{transform:scale(.25);opacity:.65}}@media(prefers-reduced-motion:reduce){.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify-reduced .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify-reduced{0%,to{opacity:1}50%{opacity:.6}}}.pin-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--omm-spacing)}.pin-key{display:flex;align-items:center;-webkit-user-select:none;user-select:none;justify-content:center;line-height:1;font-size:var(--h2);background:none;border:none;border-radius:999px;padding:var(--omm-spacing) calc(var(--omm-spacing) * 1.5);cursor:pointer;transition:background-color .12s ease}.pin-key:hover:not(:disabled){background:color-mix(in srgb,currentColor 10%,transparent)}.pin-key:active:not(:disabled){background:color-mix(in srgb,currentColor 18%,transparent)}.pin-key:disabled{opacity:.4;cursor:default}.pin-key-spacer{pointer-events:none}.pin-backspace{color:var(--omm-text-muted)}\n"] }]
         }], ctorParameters: () => [], propDecorators: { length: [{ type: i0.Input, args: [{ isSignal: true, alias: "length", required: false }] }], ariaLabel: [{ type: i0.Input, args: [{ isSignal: true, alias: "ariaLabel", required: false }] }], autofocus: [{ type: i0.Input, args: [{ isSignal: true, alias: "autofocus", required: false }] }], verifying: [{ type: i0.Input, args: [{ isSignal: true, alias: "verifying", required: false }] }], filled: [{ type: i0.Output, args: ["filled"] }], submitted: [{ type: i0.Output, args: ["submitted"] }] } });
 
 /** Pure, locale-aware date helpers behind `DatepickerService`. */
@@ -1831,23 +1858,45 @@ class FileDrop {
     icon = {
         upload: MonitorUp,
     };
+    // No stopImmediatePropagation here: it kept every other omm-file-drop's
+    // document listener from running.
     onDragEnter(event) {
-        if (!event.dataTransfer?.types?.includes('Files'))
+        if (!carriesFiles(event))
             return;
         event.preventDefault();
-        event.stopImmediatePropagation();
         this.active.set(true);
     }
     onDrop(event) {
         this.onFileDrop(event);
         this.active.set(false);
     }
+    // Only file drags are taken over: text dragged into an input keeps working.
     onBodyDragOver(event) {
+        if (!carriesFiles(event))
+            return;
         event.preventDefault();
         event.stopPropagation();
     }
     onBodyDrop(event) {
+        if (!carriesFiles(event))
+            return;
         event.preventDefault();
+    }
+    /**
+     * The drag ended without crossing the overlay (dropped elsewhere, cancelled,
+     * or left the window): hide the overlay. A dragleave whose relatedTarget is
+     * null at (or past) the viewport edge leaves the window; the edge check keeps
+     * engines that leave relatedTarget empty on every dragleave from hiding it.
+     */
+    onWindowDragLeave(event) {
+        if (event.relatedTarget !== null)
+            return;
+        const { clientX: x, clientY: y } = event;
+        if (x <= 0 || y <= 0 || x >= innerWidth || y >= innerHeight)
+            this.active.set(false);
+    }
+    onDragFinished() {
+        this.active.set(false);
     }
     dragLeave(event) {
         this.active.set(false);
@@ -1878,7 +1927,7 @@ class FileDrop {
         }
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: FileDrop, deps: [], target: i0.ɵɵFactoryTarget.Component });
-    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.2.7", type: FileDrop, isStandalone: true, selector: "omm-file-drop", inputs: { label: { classPropertyName: "label", publicName: "label", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { fileDrop: "fileDrop" }, host: { listeners: { "document:dragenter": "onDragEnter($event)", "drop": "onDrop($event)", "body:dragover": "onBodyDragOver($event)", "body:drop": "onBodyDrop($event)" } }, ngImport: i0, template: "@if(active()){\r\n<div class=\"file-drop\" animate.enter=\"enter\" animate.leave=\"leaving\"\r\n(dragleave)=\"dragLeave($event)\"\r\n    >\r\n\r\n\r\n    <lucide-icon aria-hidden=\"true\" data-size=\"xl\" [img]=\"icon.upload\"></lucide-icon>\r\n    <h3>{{ label() || ('omm.ui.file-drop.label' | translate) }}</h3>\r\n\r\n</div>\r\n}\r\n", styles: [":host .file-drop{position:absolute;inset:0;background-color:color-mix(in srgb,var(--omm-surface) 80%,transparent);z-index:9999;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);align-items:center;display:flex;flex-direction:column;justify-content:center}:host .file-drop>*{pointer-events:none}:host .file-drop h3,:host .file-drop lucide-icon{opacity:0;animation:fade-slide .5s forwards ease-in-out}:host .file-drop h3{animation-delay:.5s}:host .enter{animation:fade .25s}:host .leaving{opacity:0;transition:opacity .25s ease-out}@keyframes fade{0%{opacity:0}to{opacity:1}}@keyframes fade-slide{0%{opacity:0;transform:translateY(1em)}to{opacity:1;transform:translateY(0)}}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }, { kind: "ngmodule", type: TranslateModule }, { kind: "pipe", type: i1$1.TranslatePipe, name: "translate" }] });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.2.7", type: FileDrop, isStandalone: true, selector: "omm-file-drop", inputs: { label: { classPropertyName: "label", publicName: "label", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { fileDrop: "fileDrop" }, host: { listeners: { "document:dragenter": "onDragEnter($event)", "drop": "onDrop($event)", "body:dragover": "onBodyDragOver($event)", "body:drop": "onBodyDrop($event)", "window:dragleave": "onWindowDragLeave($event)", "window:drop": "onDragFinished()", "window:dragend": "onDragFinished()" } }, ngImport: i0, template: "@if(active()){\r\n<div class=\"file-drop\" animate.enter=\"enter\" animate.leave=\"leaving\"\r\n(dragleave)=\"dragLeave($event)\"\r\n    >\r\n\r\n\r\n    <lucide-icon aria-hidden=\"true\" data-size=\"xl\" [img]=\"icon.upload\"></lucide-icon>\r\n    <h3>{{ label() || ('omm.ui.file-drop.label' | translate) }}</h3>\r\n\r\n</div>\r\n}\r\n", styles: [":host .file-drop{position:absolute;inset:0;background-color:color-mix(in srgb,var(--omm-surface) 80%,transparent);z-index:9999;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);align-items:center;display:flex;flex-direction:column;justify-content:center}:host .file-drop>*{pointer-events:none}:host .file-drop h3,:host .file-drop lucide-icon{opacity:0;animation:fade-slide .5s forwards ease-in-out}:host .file-drop h3{animation-delay:.5s}:host .enter{animation:fade .25s}:host .leaving{opacity:0;transition:opacity .25s ease-out}@keyframes fade{0%{opacity:0}to{opacity:1}}@keyframes fade-slide{0%{opacity:0;transform:translateY(1em)}to{opacity:1;transform:translateY(0)}}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }, { kind: "ngmodule", type: TranslateModule }, { kind: "pipe", type: i1$1.TranslatePipe, name: "translate" }] });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: FileDrop, decorators: [{
             type: Component,
@@ -1895,8 +1944,21 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
             }], onBodyDrop: [{
                 type: HostListener,
                 args: ['body:drop', ['$event']]
+            }], onWindowDragLeave: [{
+                type: HostListener,
+                args: ['window:dragleave', ['$event']]
+            }], onDragFinished: [{
+                type: HostListener,
+                args: ['window:drop']
+            }, {
+                type: HostListener,
+                args: ['window:dragend']
             }] } });
+function carriesFiles(event) {
+    return !!event.dataTransfer?.types?.includes('Files');
+}
 
+var _a;
 // Declared before DragSelect, whose `contentChildren` query names it: JIT
 // compilation (dox's Karma tests) reads that query when DragSelect is defined.
 class DragSelectItemDirective {
@@ -1912,24 +1974,42 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                 }]
         }] });
 class DragSelect {
+    /** Pointer travel (px) before a press becomes a drag; less is a click. */
+    static DRAG_THRESHOLD_PX = 4;
     #selector;
     #selectStartX = 0;
     #selectStartY = 0;
+    #pressed = false;
     #selection = [];
     items = contentChildren(DragSelectItemDirective, ...(ngDevMode ? [{ debugName: "items" }] : /* istanbul ignore next */ []));
     selectables = input(undefined, ...(ngDevMode ? [{ debugName: "selectables" }] : /* istanbul ignore next */ []));
     #selectables = computed(() => this.selectables() ?? this.items().map((item) => item.el), ...(ngDevMode ? [{ debugName: "#selectables" }] : /* istanbul ignore next */ []));
     yuvDragSelect = input(...(ngDevMode ? [undefined, { debugName: "yuvDragSelect" }] : /* istanbul ignore next */ []));
+    /** The press passed the threshold and a drag began (the event that crossed it). */
+    dragSelectStart = output();
     dragSelectChange = output();
     dragSelect = output();
+    constructor() {
+        inject(DestroyRef).onDestroy(() => this.#end());
+    }
     onPointerDown(event) {
         if (event.pointerType === 'touch')
             return;
+        if (event.button !== 0)
+            return; // primary button only
         if (this.yuvDragSelect()?.disabled || event.target.tagName === 'BUTTON')
             return;
         event.preventDefault();
+        this.#end();
         this.#selectStartX = event.clientX;
         this.#selectStartY = event.clientY;
+        this.#pressed = true;
+        this.#selection = [];
+        addEventListener('pointermove', this.#resize);
+        addEventListener('pointerup', this.#onPointerUp);
+        addEventListener('pointercancel', this.#onPointerCancel);
+    }
+    #startDrag(event) {
         // Fixed + topmost so no positioned/stacked app content can paint over it,
         // and click-through so it never becomes the pointer target itself.
         const div = document.createElement('div');
@@ -1949,23 +2029,42 @@ class DragSelect {
         div.classList.add('drag-select');
         this.#selector = div;
         document.body.append(this.#selector);
-        this.#selection = [];
-        addEventListener('pointermove', this.#resize);
-        addEventListener('pointerup', this.#onPointerUp);
+        this.dragSelectStart.emit(event);
     }
     #onPointerUp = () => {
-        removeEventListener('pointermove', this.#resize);
-        removeEventListener('pointerup', this.#onPointerUp);
+        const dragged = !!this.#selector;
+        this.#end();
+        if (!dragged)
+            return; // a click: leave it to the click handlers
         if (this.#selection.length)
             this.dragSelect.emit(this.#selection);
-        if (this.#selector)
-            this.#selector.remove();
+        // The click that follows a drag (same row, or the container) is not a click.
+        const swallow = (e) => e.stopPropagation();
+        addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => removeEventListener('click', swallow, { capture: true }));
     };
+    #onPointerCancel = () => this.#end();
+    /** Stops listening and removes the rectangle; the selection made so far stays. */
+    #end() {
+        this.#pressed = false;
+        removeEventListener('pointermove', this.#resize);
+        removeEventListener('pointerup', this.#onPointerUp);
+        removeEventListener('pointercancel', this.#onPointerCancel);
+        this.#selector?.remove();
+        this.#selector = undefined;
+    }
     #resize = (event) => {
-        if (!this.#selector)
+        if (!this.#pressed)
             return;
         const diffX = event.clientX - this.#selectStartX;
         const diffY = event.clientY - this.#selectStartY;
+        if (!this.#selector) {
+            if (Math.hypot(diffX, diffY) < _a.DRAG_THRESHOLD_PX)
+                return;
+            this.#startDrag(event);
+        }
+        if (!this.#selector)
+            return;
         this.#selector.style.left =
             diffX < 0 ? this.#selectStartX + diffX + 'px' : this.#selectStartX + 'px';
         this.#selector.style.top =
@@ -2001,8 +2100,9 @@ class DragSelect {
             r2.y + r2.height < r1.y);
     };
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: DragSelect, deps: [], target: i0.ɵɵFactoryTarget.Directive });
-    static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "17.2.0", version: "21.2.7", type: DragSelect, isStandalone: true, selector: "[ommDragSelect]", inputs: { selectables: { classPropertyName: "selectables", publicName: "selectables", isSignal: true, isRequired: false, transformFunction: null }, yuvDragSelect: { classPropertyName: "yuvDragSelect", publicName: "yuvDragSelect", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { dragSelectChange: "dragSelectChange", dragSelect: "dragSelect" }, host: { listeners: { "pointerdown": "onPointerDown($event)" } }, queries: [{ propertyName: "items", predicate: DragSelectItemDirective, isSignal: true }], ngImport: i0 });
+    static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "17.2.0", version: "21.2.7", type: DragSelect, isStandalone: true, selector: "[ommDragSelect]", inputs: { selectables: { classPropertyName: "selectables", publicName: "selectables", isSignal: true, isRequired: false, transformFunction: null }, yuvDragSelect: { classPropertyName: "yuvDragSelect", publicName: "yuvDragSelect", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { dragSelectStart: "dragSelectStart", dragSelectChange: "dragSelectChange", dragSelect: "dragSelect" }, host: { listeners: { "pointerdown": "onPointerDown($event)" } }, queries: [{ propertyName: "items", predicate: DragSelectItemDirective, isSignal: true }], ngImport: i0 });
 }
+_a = DragSelect;
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: DragSelect, decorators: [{
             type: Directive,
             args: [{
@@ -2011,7 +2111,7 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                         '(pointerdown)': 'onPointerDown($event)',
                     },
                 }]
-        }], propDecorators: { items: [{ type: i0.ContentChildren, args: [i0.forwardRef(() => DragSelectItemDirective), { isSignal: true }] }], selectables: [{ type: i0.Input, args: [{ isSignal: true, alias: "selectables", required: false }] }], yuvDragSelect: [{ type: i0.Input, args: [{ isSignal: true, alias: "yuvDragSelect", required: false }] }], dragSelectChange: [{ type: i0.Output, args: ["dragSelectChange"] }], dragSelect: [{ type: i0.Output, args: ["dragSelect"] }] } });
+        }], ctorParameters: () => [], propDecorators: { items: [{ type: i0.ContentChildren, args: [i0.forwardRef(() => DragSelectItemDirective), { isSignal: true }] }], selectables: [{ type: i0.Input, args: [{ isSignal: true, alias: "selectables", required: false }] }], yuvDragSelect: [{ type: i0.Input, args: [{ isSignal: true, alias: "yuvDragSelect", required: false }] }], dragSelectStart: [{ type: i0.Output, args: ["dragSelectStart"] }], dragSelectChange: [{ type: i0.Output, args: ["dragSelectChange"] }], dragSelect: [{ type: i0.Output, args: ["dragSelect"] }] } });
 
 class ListItem {
     value = input.required({ ...(ngDevMode ? { debugName: "value" } : /* istanbul ignore next */ {}), alias: 'ommListItem' });
@@ -2029,7 +2129,7 @@ class ListItem {
     el = inject(ElementRef).nativeElement;
     index = computed(() => this.list.items().indexOf(this), ...(ngDevMode ? [{ debugName: "index" }] : /* istanbul ignore next */ []));
     isActive = computed(() => this.list.activeIndex() === this.index(), ...(ngDevMode ? [{ debugName: "isActive" }] : /* istanbul ignore next */ []));
-    isSelected = computed(() => this.list.isSelected(this.index()), ...(ngDevMode ? [{ debugName: "isSelected" }] : /* istanbul ignore next */ []));
+    isSelected = computed(() => this.list.isItemSelected(this), ...(ngDevMode ? [{ debugName: "isSelected" }] : /* istanbul ignore next */ []));
     #originalTabindex = new WeakMap();
     static LONG_PRESS_MS = 500;
     static MOVE_TOLERANCE_PX = 10;
@@ -2108,7 +2208,7 @@ class ListItem {
     }
     onFocus() {
         if (this.list.activeIndex() !== this.index()) {
-            this.list.activeIndex.set(this.index());
+            this.list.setActiveIndex(this.index());
         }
     }
     onPointerDown(event) {
@@ -2280,6 +2380,7 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
 class List {
     #dRef = inject(DestroyRef);
     #env = inject(EnvironmentService);
+    #injector = inject(Injector);
     multi = input(false, { ...(ngDevMode ? { debugName: "multi" } : /* istanbul ignore next */ {}), transform: booleanAttribute });
     /**
      * When true, a plain click (no modifier, not in selection mode) activates the
@@ -2288,6 +2389,15 @@ class List {
      * keep "click to open" semantics (e.g. a photo grid). Default false.
      */
     activateOnClick = input(false, { ...(ngDevMode ? { debugName: "activateOnClick" } : /* istanbul ignore next */ {}), transform: booleanAttribute });
+    /**
+     * Keeps rows selected across re-creation. By default the selection follows
+     * row instances, so a row that the `@for` re-creates (because its `track`
+     * expression changed, e.g. an id plus an updated-at stamp) drops out of the
+     * selection. With a key, a new row whose value has the key of a selected
+     * row that went away takes its place. Example: `[selectionKey]="byId"` with
+     * `byId = (item: Photo) => item.id`.
+     */
+    selectionKey = input(null, ...(ngDevMode ? [{ debugName: "selectionKey" }] : /* istanbul ignore next */ []));
     itemActivate = output();
     selectionChange = output();
     selectionModeChange = output();
@@ -2295,15 +2405,37 @@ class List {
     items = contentChildren(ListItem, ...(ngDevMode ? [{ debugName: "items" }] : /* istanbul ignore next */ []));
     selectableEls = computed(() => this.items().map((i) => i.el), ...(ngDevMode ? [{ debugName: "selectableEls" }] : /* istanbul ignore next */ []));
     activeIndex = signal(0, ...(ngDevMode ? [{ debugName: "activeIndex" }] : /* istanbul ignore next */ []));
-    selection = signal(new Set(), ...(ngDevMode ? [{ debugName: "selection" }] : /* istanbul ignore next */ []));
+    /**
+     * Selected rows, keyed by row (the `ListItem` instance), not by position: an
+     * `@for` with a `track` keeps a row's instance while it stays in the list, so
+     * the selection follows its rows when rows before them come or go.
+     */
+    #selected = signal(new Set(), ...(ngDevMode ? [{ debugName: "#selected" }] : /* istanbul ignore next */ []));
+    /** Positions of the selected rows in the current `items()`. */
+    selection = computed(() => {
+        const selected = this.#selected();
+        const indices = new Set();
+        this.items().forEach((item, i) => {
+            if (selected.has(item))
+                indices.add(i);
+        });
+        return indices;
+    }, ...(ngDevMode ? [{ debugName: "selection" }] : /* istanbul ignore next */ []));
     selectionMode = signal(false, ...(ngDevMode ? [{ debugName: "selectionMode" }] : /* istanbul ignore next */ []));
     /** Row under the pointer, or -1. Drives the hover highlight. */
     highlightIndex = signal(-1, ...(ngDevMode ? [{ debugName: "highlightIndex" }] : /* istanbul ignore next */ []));
     container = viewChild.required('container');
     highlight = viewChild.required('highlight');
-    #anchorIndex = -1;
+    /** Row a shift-range starts from. */
+    #anchor = null;
+    /** Selection when the current drag began (kept by a Ctrl/Meta drag), or null. */
+    #dragBase = null;
     keyManager;
     #keyManagerSubscription;
+    #prevItems = [];
+    get #anchorIndex() {
+        return this.#anchor ? this.items().indexOf(this.#anchor) : -1;
+    }
     #autoExitSelectionModeEffect = effect(() => {
         if (this.selectionMode() && this.selection().size === 0) {
             untracked(() => {
@@ -2320,7 +2452,20 @@ class List {
             this.keyManager.destroy();
         this.keyManager = new FocusKeyManager(items).withWrap().withHomeAndEnd().withTypeAhead();
         untracked(() => {
-            this.keyManager.setActiveItem(this.activeIndex());
+            // Keep the active row if it is still there, else take the row now at its
+            // place, so one row always stays tabbable. updateActiveItem, not
+            // setActiveItem: that one focuses the row, which would pull focus into the
+            // list on every change of its rows (e.g. while typing in a filter field).
+            const prevActive = this.#prevItems[this.activeIndex()];
+            let active = prevActive ? items.indexOf(prevActive) : -1;
+            if (active < 0)
+                active = Math.min(this.activeIndex(), items.length - 1);
+            active = Math.max(active, 0);
+            this.activeIndex.set(active);
+            if (items.length)
+                this.keyManager.updateActiveItem(active);
+            this.#prevItems = items;
+            this.#reconcileSelection(items);
             // Rows moved or went away: the highlight's place is stale.
             this.hideHighlight();
         });
@@ -2332,7 +2477,91 @@ class List {
         });
     }, ...(ngDevMode ? [{ debugName: "#itemsEffect" }] : /* istanbul ignore next */ []));
     isSelected(index) {
-        return this.selection().has(index);
+        const item = this.items()[index];
+        return !!item && this.#selected().has(item);
+    }
+    /** Whether this row is selected. */
+    isItemSelected(item) {
+        return this.#selected().has(item);
+    }
+    /**
+     * Makes a row the active (tabbable) one without focusing it, and moves the
+     * key manager along, so arrow keys continue from there.
+     */
+    setActiveIndex(index) {
+        if (index < 0 || index >= this.items().length)
+            return;
+        this.activeIndex.set(index);
+        if (this.keyManager && this.keyManager.activeItemIndex !== index) {
+            this.keyManager.updateActiveItem(index);
+        }
+    }
+    #setSelection(indices) {
+        const items = this.items();
+        const next = new Set();
+        for (const i of indices)
+            if (items[i])
+                next.add(items[i]);
+        this.#selected.set(next);
+    }
+    /**
+     * Rows went away: drop them from the selection and tell the consumer. With a
+     * {@link selectionKey}, a re-created row with a selected row's key replaces it.
+     */
+    #reconcileSelection(items) {
+        const keyOf = this.selectionKey();
+        const present = new Set(items);
+        const anchorGone = !!this.#anchor && !present.has(this.#anchor);
+        const selected = this.#selected();
+        const gone = [...selected].filter((item) => !present.has(item));
+        if (!gone.length && !anchorGone)
+            return;
+        const kept = new Set([...selected].filter((item) => present.has(item)));
+        if (!keyOf) {
+            if (anchorGone)
+                this.#anchor = null;
+            if (!gone.length)
+                return;
+            this.#selected.set(kept);
+            this.#emitSelection();
+            return;
+        }
+        // Rows that went away still know their values; their keys are read now.
+        // New rows get their `value` input later in this render, so they are
+        // matched once it is done.
+        const keyOfRow = (row) => {
+            const value = row.value();
+            return value === undefined ? undefined : keyOf(value);
+        };
+        const goneKeys = gone.map(keyOfRow);
+        const anchorKey = anchorGone ? keyOfRow(this.#anchor) : undefined;
+        this.#selected.set(kept);
+        if (anchorGone)
+            this.#anchor = null;
+        afterNextRender(() => {
+            const byKey = new Map();
+            for (const row of this.items()) {
+                const key = keyOfRow(row);
+                if (key !== undefined && !byKey.has(key))
+                    byKey.set(key, row);
+            }
+            const next = new Set(this.#selected());
+            let lost = 0;
+            for (const key of goneKeys) {
+                const swap = key === undefined ? undefined : byKey.get(key);
+                if (swap)
+                    next.add(swap);
+                else
+                    lost++;
+            }
+            if (anchorKey !== undefined)
+                this.#anchor = byKey.get(anchorKey) ?? null;
+            this.#selected.set(next);
+            // A row swapped for its re-created twin changes nothing the consumer
+            // sees; only a row that is really gone does.
+            if (lost)
+                this.#emitSelection();
+        }, { injector: this.#injector });
     }
     #isSelectable(index) {
         return this.items()[index]?.selectable() ?? true;
@@ -2378,14 +2607,14 @@ class List {
             return;
         }
         if (!this.multi()) {
-            this.selection.set(new Set([index]));
-            this.activeIndex.set(index);
+            this.#setSelection([index]);
+            this.setActiveIndex(index);
             this.#emitSelection();
             return;
         }
         if (this.selectionMode()) {
             this.#toggleAt(index);
-            this.activeIndex.set(index);
+            this.setActiveIndex(index);
             return;
         }
         if (event.shiftKey && this.#anchorIndex >= 0) {
@@ -2394,7 +2623,7 @@ class List {
             for (let i = a; i <= b; i++)
                 if (this.#isSelectable(i))
                     next.add(i);
-            this.selection.set(next);
+            this.#setSelection(next);
         }
         else if (event.ctrlKey || event.metaKey) {
             const next = new Set(this.selection());
@@ -2402,8 +2631,8 @@ class List {
                 next.delete(index);
             else
                 next.add(index);
-            this.selection.set(next);
-            this.#anchorIndex = index;
+            this.#setSelection(next);
+            this.#anchor = this.items()[index] ?? null;
         }
         else if (this.activateOnClick()) {
             // Plain click opens the item rather than replacing the selection.
@@ -2411,10 +2640,10 @@ class List {
             return;
         }
         else {
-            this.selection.set(new Set([index]));
-            this.#anchorIndex = index;
+            this.#setSelection([index]);
+            this.#anchor = this.items()[index] ?? null;
         }
-        this.activeIndex.set(index);
+        this.setActiveIndex(index);
         this.#emitSelection();
     }
     /**
@@ -2430,13 +2659,13 @@ class List {
             for (let i = a; i <= b; i++)
                 if (this.#isSelectable(i))
                     next.add(i);
-            this.selection.set(next);
+            this.#setSelection(next);
             this.#emitSelection();
         }
         else {
             this.#toggleAt(index);
         }
-        this.activeIndex.set(index);
+        this.setActiveIndex(index);
     }
     handleItemActivate(index) {
         const value = this.items()[index]?.value();
@@ -2448,16 +2677,16 @@ class List {
         const items = this.items();
         if (index < 0 || index >= items.length)
             return;
-        this.selection.set(new Set([index]));
-        this.activeIndex.set(index);
-        this.#anchorIndex = index;
+        this.#setSelection([index]);
+        this.setActiveIndex(index);
+        this.#anchor = this.items()[index] ?? null;
         this.#emitSelection();
     }
     clearSelection() {
         if (this.selection().size === 0)
             return;
-        this.selection.set(new Set());
-        this.#anchorIndex = -1;
+        this.#selected.set(new Set());
+        this.#anchor = null;
         this.#emitSelection();
     }
     enterSelectionMode(index) {
@@ -2472,9 +2701,9 @@ class List {
         if (value === undefined)
             return;
         const wasOn = this.selectionMode();
-        this.selection.set(new Set([index]));
-        this.activeIndex.set(index);
-        this.#anchorIndex = index;
+        this.#setSelection([index]);
+        this.setActiveIndex(index);
+        this.#anchor = this.items()[index] ?? null;
         if (!wasOn) {
             this.selectionMode.set(true);
             this.selectionModeChange.emit(true);
@@ -2485,8 +2714,8 @@ class List {
         const wasOn = this.selectionMode();
         const hadSelection = this.selection().size > 0;
         if (hadSelection) {
-            this.selection.set(new Set());
-            this.#anchorIndex = -1;
+            this.#selected.set(new Set());
+            this.#anchor = null;
             this.#emitSelection();
         }
         if (wasOn) {
@@ -2494,10 +2723,19 @@ class List {
             this.selectionModeChange.emit(false);
         }
     }
+    /** A drag passed the threshold: with Ctrl/Meta held it adds to the selection. */
+    onDragSelectStart(event) {
+        this.#dragBase = event.ctrlKey || event.metaKey ? new Set(this.#selected()) : null;
+    }
     onDragSelectChange(indices) {
         if (!this.multi())
             return;
-        this.selection.set(new Set(indices.filter((i) => this.#isSelectable(i))));
+        const items = this.items();
+        const next = new Set(this.#dragBase ?? []);
+        for (const i of indices)
+            if (items[i] && this.#isSelectable(i))
+                next.add(items[i]);
+        this.#selected.set(next);
         this.#emitSelection();
     }
     /**
@@ -2602,16 +2840,15 @@ class List {
             next.delete(index);
         else
             next.add(index);
-        this.selection.set(next);
-        this.#anchorIndex = index;
+        this.#setSelection(next);
+        this.#anchor = this.items()[index] ?? null;
         this.#emitSelection();
     }
     #emitSelection() {
-        const items = this.items();
-        this.selectionChange.emit([...this.selection()].map((i) => items[i].value()).filter((v) => v !== undefined));
+        this.selectionChange.emit([...this.#selected()].map((item) => item.value()).filter((v) => v !== undefined));
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: List, deps: [], target: i0.ɵɵFactoryTarget.Component });
-    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.2.0", version: "21.2.7", type: List, isStandalone: true, selector: "omm-list", inputs: { multi: { classPropertyName: "multi", publicName: "multi", isSignal: true, isRequired: false, transformFunction: null }, activateOnClick: { classPropertyName: "activateOnClick", publicName: "activateOnClick", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { itemActivate: "itemActivate", selectionChange: "selectionChange", selectionModeChange: "selectionModeChange" }, host: { attributes: { "role": "listbox", "aria-orientation": "vertical" }, listeners: { "keydown": "onKeyDown($event)" }, properties: { "attr.aria-multiselectable": "multi() || null" } }, queries: [{ propertyName: "items", predicate: ListItem, isSignal: true }], viewQueries: [{ propertyName: "container", first: true, predicate: ["container"], descendants: true, isSignal: true }, { propertyName: "highlight", first: true, predicate: ["highlight"], descendants: true, isSignal: true }], ngImport: i0, template: "<div class=\"container\"\r\n     #container\r\n     [class.container--kb-highlight]=\"highlightByKeyboard() && highlightIndex() >= 0\"\r\n     ommDragSelect\r\n     [selectables]=\"selectableEls()\"\r\n     [yuvDragSelect]=\"{ disabled: !multi() || isTouch() }\"\r\n     (dragSelectChange)=\"onDragSelectChange($event)\"\r\n     (pointerover)=\"onPointerOver($event)\"\r\n     (pointerleave)=\"hideHighlight()\"\r\n     (focusin)=\"onFocusIn($event)\"\r\n     (focusout)=\"onFocusOut($event)\">\r\n    <!-- Hover background shared by all rows: it stretches from row to row (see list.scss). -->\r\n    <div #highlight class=\"list-highlight\" [class.list-highlight--visible]=\"highlightIndex() >= 0\"\r\n         aria-hidden=\"true\"></div>\r\n    <ng-content></ng-content>\r\n</div>\r\n", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-left{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-right{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--bottom-offset: 0;--omm-list-highlight-corner: 0;--list-fade: var(--omm-spring-400-34);--list-lead: var(--omm-spring-620-36);--list-trail: var(--omm-spring-200-20);--_inset-block: var(--omm-list-highlight-inset-block, var(--omm-list-highlight-inset, 0px));--_inset-inline: var(--omm-list-highlight-inset-inline, var(--omm-list-highlight-inset, 0px));display:block}@media(prefers-reduced-motion:reduce){:host{--list-lead: .12s ease-out;--list-trail: .12s ease-out}}:host .container{position:relative;margin:0;padding:0;overflow-y:auto;max-height:100%;min-height:100%;padding-block-end:var(--bottom-offset);box-sizing:border-box}:host .list-highlight{--_top: max(0px, var(--hl-top));--_left: max(0px, var(--hl-left));position:absolute;top:calc(var(--_top) + var(--_inset-block));left:calc(var(--_left) + var(--_inset-inline));height:max(0px,min(var(--hl-bottom),var(--hl-max-bottom, 1000000px)) - var(--_top) - 2 * var(--_inset-block));width:max(0px,min(var(--hl-right),var(--hl-max-right, 1000000px)) - var(--_left) - 2 * var(--_inset-inline));border-radius:var(--omm-list-highlight-corner);background-color:var(--omm-active-background);display:none;opacity:0;pointer-events:none;--t-top: var(--list-trail);--t-bottom: var(--list-lead);--t-left: var(--list-trail);--t-right: var(--list-lead);transition:opacity var(--list-fade),display var(--list-fade) allow-discrete,--hl-top var(--t-top),--hl-bottom var(--t-bottom),--hl-left var(--t-left),--hl-right var(--t-right)}:host .list-highlight[data-dir-y=up]{--t-top: var(--list-lead);--t-bottom: var(--list-trail)}:host .list-highlight[data-dir-x=left]{--t-left: var(--list-lead);--t-right: var(--list-trail)}:host .list-highlight.list-highlight--visible{display:block;opacity:1}@starting-style{:host .list-highlight.list-highlight--visible{opacity:0}}:host .list-highlight.list-highlight--instant{transition:opacity var(--list-fade),display var(--list-fade) allow-discrete}:host .container:not(.container--kb-highlight) ::ng-deep [role=option]:focus-visible{outline:1.5px solid color-mix(in srgb,var(--omm-accent) 55%,transparent);outline-offset:-1.5px;border-radius:var(--omm-list-highlight-corner)}:host ::ng-deep [role=option]{--indicator-size: 3px;--indicator-inset: 2px;--indicator-color: var(--omm-accent);--omm-list-checkbox-size: 18px;--omm-list-checkbox-gap: 12px;display:flex;cursor:pointer;position:relative;isolation:isolate;outline:0;transition:padding-inline-end .15s ease-in-out;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}:host ::ng-deep [role=option]:before{content:\"\";position:absolute;inset-block:var(--_inset-block);inset-inline:var(--_inset-inline);z-index:-1;border-radius:var(--omm-list-highlight-corner);background-color:transparent;pointer-events:none;transition:background-color .2s ease-in-out}:host ::ng-deep [role=option][aria-selected=true],:host ::ng-deep [role=option][data-selected=true]{color:var(--omm-accent)}:host ::ng-deep [role=option][aria-selected=true]:before,:host ::ng-deep [role=option][data-selected=true]:before{background-color:var(--omm-selected-background)}:host ::ng-deep [role=option][data-selection-mode=true]:not([data-selectable=false]){padding-inline-end:calc(var(--omm-list-checkbox-size) + var(--omm-list-checkbox-gap) * 2)}:host ::ng-deep [role=option][data-selection-mode=true]:not([data-selectable=false]):after{content:\"\";position:absolute;inset-inline-end:var(--omm-list-checkbox-gap);top:50%;width:var(--omm-list-checkbox-size);height:var(--omm-list-checkbox-size);margin-top:calc(var(--omm-list-checkbox-size) / -2);border:1.5px solid currentColor;border-radius:4px;opacity:.6;box-sizing:border-box;transition:background-color .12s ease-in-out,opacity .12s ease-in-out}:host ::ng-deep [role=option][data-selection-mode=true][data-selected=true]:after{background-color:var(--omm-accent);border-color:var(--omm-accent);opacity:1;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-position:center;background-size:70% 70%}:host ::ng-deep [role=option][data-selection-mode=true]:has(.omm-list-item-toggle){padding-inline-end:0}:host ::ng-deep [role=option][data-selection-mode=true]:has(.omm-list-item-toggle):after{display:none}:host ::ng-deep .omm-list-item-toggle{--omm-list-toggle-cover: color-mix(in oklab, var(--omm-text-muted), var(--omm-surface) 70%);--omm-list-toggle-check: var(--omm-text-muted);position:relative;transition:border-color .12s ease-in-out;overflow:hidden}:host ::ng-deep .omm-list-item-toggle:before,:host ::ng-deep .omm-list-item-toggle:after{content:\"\";position:absolute;inset:2px;opacity:0;pointer-events:none;transition:opacity .12s ease-in-out,background-color .12s ease-in-out,transform .12s ease-in-out;border-radius:2px}:host ::ng-deep .omm-list-item-toggle:before{background-color:var(--omm-list-toggle-cover)}:host ::ng-deep .omm-list-item-toggle:after{background-color:var(--omm-list-toggle-check);-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='black' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center/70% 70% no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='black' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center/70% 70% no-repeat;transform:scale(.6)}@media(hover:hover){:host ::ng-deep [role=option]:not([data-selectable=false]):hover .omm-list-item-toggle:before,:host ::ng-deep [role=option]:not([data-selectable=false]):hover .omm-list-item-toggle:after{opacity:1;transform:none}:host ::ng-deep [role=option]:not([data-selected=true]) .omm-list-item-toggle:hover{--omm-list-toggle-check: var(--omm-text);--omm-list-toggle-cover: color-mix(in oklab, var(--omm-text-muted), var(--omm-surface) 60%)}}:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle{--omm-list-toggle-cover: var(--omm-accent);--omm-list-toggle-check: var(--omm-on-accent);border-color:var(--omm-accent)}:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle:before,:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle:after{opacity:1;transform:none}\n"], dependencies: [{ kind: "directive", type: DragSelect, selector: "[ommDragSelect]", inputs: ["selectables", "yuvDragSelect"], outputs: ["dragSelectChange", "dragSelect"] }] });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.2.0", version: "21.2.7", type: List, isStandalone: true, selector: "omm-list", inputs: { multi: { classPropertyName: "multi", publicName: "multi", isSignal: true, isRequired: false, transformFunction: null }, activateOnClick: { classPropertyName: "activateOnClick", publicName: "activateOnClick", isSignal: true, isRequired: false, transformFunction: null }, selectionKey: { classPropertyName: "selectionKey", publicName: "selectionKey", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { itemActivate: "itemActivate", selectionChange: "selectionChange", selectionModeChange: "selectionModeChange" }, host: { attributes: { "role": "listbox", "aria-orientation": "vertical" }, listeners: { "keydown": "onKeyDown($event)" }, properties: { "attr.aria-multiselectable": "multi() || null" } }, queries: [{ propertyName: "items", predicate: ListItem, isSignal: true }], viewQueries: [{ propertyName: "container", first: true, predicate: ["container"], descendants: true, isSignal: true }, { propertyName: "highlight", first: true, predicate: ["highlight"], descendants: true, isSignal: true }], ngImport: i0, template: "<div class=\"container\"\r\n     #container\r\n     [class.container--kb-highlight]=\"highlightByKeyboard() && highlightIndex() >= 0\"\r\n     ommDragSelect\r\n     [selectables]=\"selectableEls()\"\r\n     [yuvDragSelect]=\"{ disabled: !multi() || isTouch() }\"\r\n     (dragSelectStart)=\"onDragSelectStart($event)\"\r\n     (dragSelectChange)=\"onDragSelectChange($event)\"\r\n     (pointerover)=\"onPointerOver($event)\"\r\n     (pointerleave)=\"hideHighlight()\"\r\n     (focusin)=\"onFocusIn($event)\"\r\n     (focusout)=\"onFocusOut($event)\">\r\n    <!-- Hover background shared by all rows: it stretches from row to row (see list.scss). -->\r\n    <div #highlight class=\"list-highlight\" [class.list-highlight--visible]=\"highlightIndex() >= 0\"\r\n         aria-hidden=\"true\"></div>\r\n    <ng-content></ng-content>\r\n</div>\r\n", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-left{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-right{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--bottom-offset: 0;--omm-list-highlight-corner: 0;--list-fade: var(--omm-spring-400-34);--list-lead: var(--omm-spring-620-36);--list-trail: var(--omm-spring-200-20);--_inset-block: var(--omm-list-highlight-inset-block, var(--omm-list-highlight-inset, 0px));--_inset-inline: var(--omm-list-highlight-inset-inline, var(--omm-list-highlight-inset, 0px));display:block}@media(prefers-reduced-motion:reduce){:host{--list-lead: .12s ease-out;--list-trail: .12s ease-out}}:host .container{position:relative;margin:0;padding:0;overflow-y:auto;max-height:100%;min-height:100%;padding-block-end:var(--bottom-offset);box-sizing:border-box}:host .list-highlight{--_top: max(0px, var(--hl-top));--_left: max(0px, var(--hl-left));position:absolute;top:calc(var(--_top) + var(--_inset-block));left:calc(var(--_left) + var(--_inset-inline));height:max(0px,min(var(--hl-bottom),var(--hl-max-bottom, 1000000px)) - var(--_top) - 2 * var(--_inset-block));width:max(0px,min(var(--hl-right),var(--hl-max-right, 1000000px)) - var(--_left) - 2 * var(--_inset-inline));border-radius:var(--omm-list-highlight-corner);background-color:var(--omm-active-background);display:none;opacity:0;pointer-events:none;--t-top: var(--list-trail);--t-bottom: var(--list-lead);--t-left: var(--list-trail);--t-right: var(--list-lead);transition:opacity var(--list-fade),display var(--list-fade) allow-discrete,--hl-top var(--t-top),--hl-bottom var(--t-bottom),--hl-left var(--t-left),--hl-right var(--t-right)}:host .list-highlight[data-dir-y=up]{--t-top: var(--list-lead);--t-bottom: var(--list-trail)}:host .list-highlight[data-dir-x=left]{--t-left: var(--list-lead);--t-right: var(--list-trail)}:host .list-highlight.list-highlight--visible{display:block;opacity:1}@starting-style{:host .list-highlight.list-highlight--visible{opacity:0}}:host .list-highlight.list-highlight--instant{transition:opacity var(--list-fade),display var(--list-fade) allow-discrete}:host .container:not(.container--kb-highlight) ::ng-deep [role=option]:focus-visible{outline:1.5px solid color-mix(in srgb,var(--omm-accent) 55%,transparent);outline-offset:-1.5px;border-radius:var(--omm-list-highlight-corner)}:host ::ng-deep [role=option]{--indicator-size: 3px;--indicator-inset: 2px;--indicator-color: var(--omm-accent);--omm-list-checkbox-size: 18px;--omm-list-checkbox-gap: 12px;display:flex;cursor:pointer;position:relative;isolation:isolate;outline:0;transition:padding-inline-end .15s ease-in-out;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}:host ::ng-deep [role=option]:before{content:\"\";position:absolute;inset-block:var(--_inset-block);inset-inline:var(--_inset-inline);z-index:-1;border-radius:var(--omm-list-highlight-corner);background-color:transparent;pointer-events:none;transition:background-color .2s ease-in-out}:host ::ng-deep [role=option][aria-selected=true],:host ::ng-deep [role=option][data-selected=true]{color:var(--omm-accent)}:host ::ng-deep [role=option][aria-selected=true]:before,:host ::ng-deep [role=option][data-selected=true]:before{background-color:var(--omm-selected-background)}:host ::ng-deep [role=option][data-selection-mode=true]:not([data-selectable=false]){padding-inline-end:calc(var(--omm-list-checkbox-size) + var(--omm-list-checkbox-gap) * 2)}:host ::ng-deep [role=option][data-selection-mode=true]:not([data-selectable=false]):after{content:\"\";position:absolute;inset-inline-end:var(--omm-list-checkbox-gap);top:50%;width:var(--omm-list-checkbox-size);height:var(--omm-list-checkbox-size);margin-top:calc(var(--omm-list-checkbox-size) / -2);border:1.5px solid currentColor;border-radius:4px;opacity:.6;box-sizing:border-box;transition:background-color .12s ease-in-out,opacity .12s ease-in-out}:host ::ng-deep [role=option][data-selection-mode=true][data-selected=true]:after{background-color:var(--omm-accent);border-color:var(--omm-accent);opacity:1;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-position:center;background-size:70% 70%}:host ::ng-deep [role=option][data-selection-mode=true]:has(.omm-list-item-toggle){padding-inline-end:0}:host ::ng-deep [role=option][data-selection-mode=true]:has(.omm-list-item-toggle):after{display:none}:host ::ng-deep .omm-list-item-toggle{--omm-list-toggle-cover: color-mix(in oklab, var(--omm-text-muted), var(--omm-surface) 70%);--omm-list-toggle-check: var(--omm-text-muted);position:relative;transition:border-color .12s ease-in-out;overflow:hidden}:host ::ng-deep .omm-list-item-toggle:before,:host ::ng-deep .omm-list-item-toggle:after{content:\"\";position:absolute;inset:2px;opacity:0;pointer-events:none;transition:opacity .12s ease-in-out,background-color .12s ease-in-out,transform .12s ease-in-out;border-radius:2px}:host ::ng-deep .omm-list-item-toggle:before{background-color:var(--omm-list-toggle-cover)}:host ::ng-deep .omm-list-item-toggle:after{background-color:var(--omm-list-toggle-check);-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='black' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center/70% 70% no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='black' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center/70% 70% no-repeat;transform:scale(.6)}@media(hover:hover){:host ::ng-deep [role=option]:not([data-selectable=false]):hover .omm-list-item-toggle:before,:host ::ng-deep [role=option]:not([data-selectable=false]):hover .omm-list-item-toggle:after{opacity:1;transform:none}:host ::ng-deep [role=option]:not([data-selected=true]) .omm-list-item-toggle:hover{--omm-list-toggle-check: var(--omm-text);--omm-list-toggle-cover: color-mix(in oklab, var(--omm-text-muted), var(--omm-surface) 60%)}}:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle{--omm-list-toggle-cover: var(--omm-accent);--omm-list-toggle-check: var(--omm-on-accent);border-color:var(--omm-accent)}:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle:before,:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle:after{opacity:1;transform:none}\n"], dependencies: [{ kind: "directive", type: DragSelect, selector: "[ommDragSelect]", inputs: ["selectables", "yuvDragSelect"], outputs: ["dragSelectStart", "dragSelectChange", "dragSelect"] }] });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: List, decorators: [{
             type: Component,
@@ -2620,8 +2857,8 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                         'aria-orientation': 'vertical',
                         '[attr.aria-multiselectable]': 'multi() || null',
                         '(keydown)': 'onKeyDown($event)',
-                    }, template: "<div class=\"container\"\r\n     #container\r\n     [class.container--kb-highlight]=\"highlightByKeyboard() && highlightIndex() >= 0\"\r\n     ommDragSelect\r\n     [selectables]=\"selectableEls()\"\r\n     [yuvDragSelect]=\"{ disabled: !multi() || isTouch() }\"\r\n     (dragSelectChange)=\"onDragSelectChange($event)\"\r\n     (pointerover)=\"onPointerOver($event)\"\r\n     (pointerleave)=\"hideHighlight()\"\r\n     (focusin)=\"onFocusIn($event)\"\r\n     (focusout)=\"onFocusOut($event)\">\r\n    <!-- Hover background shared by all rows: it stretches from row to row (see list.scss). -->\r\n    <div #highlight class=\"list-highlight\" [class.list-highlight--visible]=\"highlightIndex() >= 0\"\r\n         aria-hidden=\"true\"></div>\r\n    <ng-content></ng-content>\r\n</div>\r\n", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-left{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-right{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--bottom-offset: 0;--omm-list-highlight-corner: 0;--list-fade: var(--omm-spring-400-34);--list-lead: var(--omm-spring-620-36);--list-trail: var(--omm-spring-200-20);--_inset-block: var(--omm-list-highlight-inset-block, var(--omm-list-highlight-inset, 0px));--_inset-inline: var(--omm-list-highlight-inset-inline, var(--omm-list-highlight-inset, 0px));display:block}@media(prefers-reduced-motion:reduce){:host{--list-lead: .12s ease-out;--list-trail: .12s ease-out}}:host .container{position:relative;margin:0;padding:0;overflow-y:auto;max-height:100%;min-height:100%;padding-block-end:var(--bottom-offset);box-sizing:border-box}:host .list-highlight{--_top: max(0px, var(--hl-top));--_left: max(0px, var(--hl-left));position:absolute;top:calc(var(--_top) + var(--_inset-block));left:calc(var(--_left) + var(--_inset-inline));height:max(0px,min(var(--hl-bottom),var(--hl-max-bottom, 1000000px)) - var(--_top) - 2 * var(--_inset-block));width:max(0px,min(var(--hl-right),var(--hl-max-right, 1000000px)) - var(--_left) - 2 * var(--_inset-inline));border-radius:var(--omm-list-highlight-corner);background-color:var(--omm-active-background);display:none;opacity:0;pointer-events:none;--t-top: var(--list-trail);--t-bottom: var(--list-lead);--t-left: var(--list-trail);--t-right: var(--list-lead);transition:opacity var(--list-fade),display var(--list-fade) allow-discrete,--hl-top var(--t-top),--hl-bottom var(--t-bottom),--hl-left var(--t-left),--hl-right var(--t-right)}:host .list-highlight[data-dir-y=up]{--t-top: var(--list-lead);--t-bottom: var(--list-trail)}:host .list-highlight[data-dir-x=left]{--t-left: var(--list-lead);--t-right: var(--list-trail)}:host .list-highlight.list-highlight--visible{display:block;opacity:1}@starting-style{:host .list-highlight.list-highlight--visible{opacity:0}}:host .list-highlight.list-highlight--instant{transition:opacity var(--list-fade),display var(--list-fade) allow-discrete}:host .container:not(.container--kb-highlight) ::ng-deep [role=option]:focus-visible{outline:1.5px solid color-mix(in srgb,var(--omm-accent) 55%,transparent);outline-offset:-1.5px;border-radius:var(--omm-list-highlight-corner)}:host ::ng-deep [role=option]{--indicator-size: 3px;--indicator-inset: 2px;--indicator-color: var(--omm-accent);--omm-list-checkbox-size: 18px;--omm-list-checkbox-gap: 12px;display:flex;cursor:pointer;position:relative;isolation:isolate;outline:0;transition:padding-inline-end .15s ease-in-out;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}:host ::ng-deep [role=option]:before{content:\"\";position:absolute;inset-block:var(--_inset-block);inset-inline:var(--_inset-inline);z-index:-1;border-radius:var(--omm-list-highlight-corner);background-color:transparent;pointer-events:none;transition:background-color .2s ease-in-out}:host ::ng-deep [role=option][aria-selected=true],:host ::ng-deep [role=option][data-selected=true]{color:var(--omm-accent)}:host ::ng-deep [role=option][aria-selected=true]:before,:host ::ng-deep [role=option][data-selected=true]:before{background-color:var(--omm-selected-background)}:host ::ng-deep [role=option][data-selection-mode=true]:not([data-selectable=false]){padding-inline-end:calc(var(--omm-list-checkbox-size) + var(--omm-list-checkbox-gap) * 2)}:host ::ng-deep [role=option][data-selection-mode=true]:not([data-selectable=false]):after{content:\"\";position:absolute;inset-inline-end:var(--omm-list-checkbox-gap);top:50%;width:var(--omm-list-checkbox-size);height:var(--omm-list-checkbox-size);margin-top:calc(var(--omm-list-checkbox-size) / -2);border:1.5px solid currentColor;border-radius:4px;opacity:.6;box-sizing:border-box;transition:background-color .12s ease-in-out,opacity .12s ease-in-out}:host ::ng-deep [role=option][data-selection-mode=true][data-selected=true]:after{background-color:var(--omm-accent);border-color:var(--omm-accent);opacity:1;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-position:center;background-size:70% 70%}:host ::ng-deep [role=option][data-selection-mode=true]:has(.omm-list-item-toggle){padding-inline-end:0}:host ::ng-deep [role=option][data-selection-mode=true]:has(.omm-list-item-toggle):after{display:none}:host ::ng-deep .omm-list-item-toggle{--omm-list-toggle-cover: color-mix(in oklab, var(--omm-text-muted), var(--omm-surface) 70%);--omm-list-toggle-check: var(--omm-text-muted);position:relative;transition:border-color .12s ease-in-out;overflow:hidden}:host ::ng-deep .omm-list-item-toggle:before,:host ::ng-deep .omm-list-item-toggle:after{content:\"\";position:absolute;inset:2px;opacity:0;pointer-events:none;transition:opacity .12s ease-in-out,background-color .12s ease-in-out,transform .12s ease-in-out;border-radius:2px}:host ::ng-deep .omm-list-item-toggle:before{background-color:var(--omm-list-toggle-cover)}:host ::ng-deep .omm-list-item-toggle:after{background-color:var(--omm-list-toggle-check);-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='black' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center/70% 70% no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='black' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center/70% 70% no-repeat;transform:scale(.6)}@media(hover:hover){:host ::ng-deep [role=option]:not([data-selectable=false]):hover .omm-list-item-toggle:before,:host ::ng-deep [role=option]:not([data-selectable=false]):hover .omm-list-item-toggle:after{opacity:1;transform:none}:host ::ng-deep [role=option]:not([data-selected=true]) .omm-list-item-toggle:hover{--omm-list-toggle-check: var(--omm-text);--omm-list-toggle-cover: color-mix(in oklab, var(--omm-text-muted), var(--omm-surface) 60%)}}:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle{--omm-list-toggle-cover: var(--omm-accent);--omm-list-toggle-check: var(--omm-on-accent);border-color:var(--omm-accent)}:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle:before,:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle:after{opacity:1;transform:none}\n"] }]
-        }], propDecorators: { multi: [{ type: i0.Input, args: [{ isSignal: true, alias: "multi", required: false }] }], activateOnClick: [{ type: i0.Input, args: [{ isSignal: true, alias: "activateOnClick", required: false }] }], itemActivate: [{ type: i0.Output, args: ["itemActivate"] }], selectionChange: [{ type: i0.Output, args: ["selectionChange"] }], selectionModeChange: [{ type: i0.Output, args: ["selectionModeChange"] }], items: [{ type: i0.ContentChildren, args: [i0.forwardRef(() => ListItem), { isSignal: true }] }], container: [{ type: i0.ViewChild, args: ['container', { isSignal: true }] }], highlight: [{ type: i0.ViewChild, args: ['highlight', { isSignal: true }] }] } });
+                    }, template: "<div class=\"container\"\r\n     #container\r\n     [class.container--kb-highlight]=\"highlightByKeyboard() && highlightIndex() >= 0\"\r\n     ommDragSelect\r\n     [selectables]=\"selectableEls()\"\r\n     [yuvDragSelect]=\"{ disabled: !multi() || isTouch() }\"\r\n     (dragSelectStart)=\"onDragSelectStart($event)\"\r\n     (dragSelectChange)=\"onDragSelectChange($event)\"\r\n     (pointerover)=\"onPointerOver($event)\"\r\n     (pointerleave)=\"hideHighlight()\"\r\n     (focusin)=\"onFocusIn($event)\"\r\n     (focusout)=\"onFocusOut($event)\">\r\n    <!-- Hover background shared by all rows: it stretches from row to row (see list.scss). -->\r\n    <div #highlight class=\"list-highlight\" [class.list-highlight--visible]=\"highlightIndex() >= 0\"\r\n         aria-hidden=\"true\"></div>\r\n    <ng-content></ng-content>\r\n</div>\r\n", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-left{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-right{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--bottom-offset: 0;--omm-list-highlight-corner: 0;--list-fade: var(--omm-spring-400-34);--list-lead: var(--omm-spring-620-36);--list-trail: var(--omm-spring-200-20);--_inset-block: var(--omm-list-highlight-inset-block, var(--omm-list-highlight-inset, 0px));--_inset-inline: var(--omm-list-highlight-inset-inline, var(--omm-list-highlight-inset, 0px));display:block}@media(prefers-reduced-motion:reduce){:host{--list-lead: .12s ease-out;--list-trail: .12s ease-out}}:host .container{position:relative;margin:0;padding:0;overflow-y:auto;max-height:100%;min-height:100%;padding-block-end:var(--bottom-offset);box-sizing:border-box}:host .list-highlight{--_top: max(0px, var(--hl-top));--_left: max(0px, var(--hl-left));position:absolute;top:calc(var(--_top) + var(--_inset-block));left:calc(var(--_left) + var(--_inset-inline));height:max(0px,min(var(--hl-bottom),var(--hl-max-bottom, 1000000px)) - var(--_top) - 2 * var(--_inset-block));width:max(0px,min(var(--hl-right),var(--hl-max-right, 1000000px)) - var(--_left) - 2 * var(--_inset-inline));border-radius:var(--omm-list-highlight-corner);background-color:var(--omm-active-background);display:none;opacity:0;pointer-events:none;--t-top: var(--list-trail);--t-bottom: var(--list-lead);--t-left: var(--list-trail);--t-right: var(--list-lead);transition:opacity var(--list-fade),display var(--list-fade) allow-discrete,--hl-top var(--t-top),--hl-bottom var(--t-bottom),--hl-left var(--t-left),--hl-right var(--t-right)}:host .list-highlight[data-dir-y=up]{--t-top: var(--list-lead);--t-bottom: var(--list-trail)}:host .list-highlight[data-dir-x=left]{--t-left: var(--list-lead);--t-right: var(--list-trail)}:host .list-highlight.list-highlight--visible{display:block;opacity:1}@starting-style{:host .list-highlight.list-highlight--visible{opacity:0}}:host .list-highlight.list-highlight--instant{transition:opacity var(--list-fade),display var(--list-fade) allow-discrete}:host .container:not(.container--kb-highlight) ::ng-deep [role=option]:focus-visible{outline:1.5px solid color-mix(in srgb,var(--omm-accent) 55%,transparent);outline-offset:-1.5px;border-radius:var(--omm-list-highlight-corner)}:host ::ng-deep [role=option]{--indicator-size: 3px;--indicator-inset: 2px;--indicator-color: var(--omm-accent);--omm-list-checkbox-size: 18px;--omm-list-checkbox-gap: 12px;display:flex;cursor:pointer;position:relative;isolation:isolate;outline:0;transition:padding-inline-end .15s ease-in-out;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}:host ::ng-deep [role=option]:before{content:\"\";position:absolute;inset-block:var(--_inset-block);inset-inline:var(--_inset-inline);z-index:-1;border-radius:var(--omm-list-highlight-corner);background-color:transparent;pointer-events:none;transition:background-color .2s ease-in-out}:host ::ng-deep [role=option][aria-selected=true],:host ::ng-deep [role=option][data-selected=true]{color:var(--omm-accent)}:host ::ng-deep [role=option][aria-selected=true]:before,:host ::ng-deep [role=option][data-selected=true]:before{background-color:var(--omm-selected-background)}:host ::ng-deep [role=option][data-selection-mode=true]:not([data-selectable=false]){padding-inline-end:calc(var(--omm-list-checkbox-size) + var(--omm-list-checkbox-gap) * 2)}:host ::ng-deep [role=option][data-selection-mode=true]:not([data-selectable=false]):after{content:\"\";position:absolute;inset-inline-end:var(--omm-list-checkbox-gap);top:50%;width:var(--omm-list-checkbox-size);height:var(--omm-list-checkbox-size);margin-top:calc(var(--omm-list-checkbox-size) / -2);border:1.5px solid currentColor;border-radius:4px;opacity:.6;box-sizing:border-box;transition:background-color .12s ease-in-out,opacity .12s ease-in-out}:host ::ng-deep [role=option][data-selection-mode=true][data-selected=true]:after{background-color:var(--omm-accent);border-color:var(--omm-accent);opacity:1;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\");background-repeat:no-repeat;background-position:center;background-size:70% 70%}:host ::ng-deep [role=option][data-selection-mode=true]:has(.omm-list-item-toggle){padding-inline-end:0}:host ::ng-deep [role=option][data-selection-mode=true]:has(.omm-list-item-toggle):after{display:none}:host ::ng-deep .omm-list-item-toggle{--omm-list-toggle-cover: color-mix(in oklab, var(--omm-text-muted), var(--omm-surface) 70%);--omm-list-toggle-check: var(--omm-text-muted);position:relative;transition:border-color .12s ease-in-out;overflow:hidden}:host ::ng-deep .omm-list-item-toggle:before,:host ::ng-deep .omm-list-item-toggle:after{content:\"\";position:absolute;inset:2px;opacity:0;pointer-events:none;transition:opacity .12s ease-in-out,background-color .12s ease-in-out,transform .12s ease-in-out;border-radius:2px}:host ::ng-deep .omm-list-item-toggle:before{background-color:var(--omm-list-toggle-cover)}:host ::ng-deep .omm-list-item-toggle:after{background-color:var(--omm-list-toggle-check);-webkit-mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='black' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center/70% 70% no-repeat;mask:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.5l2.5 2.5 5-5' stroke='black' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\") center/70% 70% no-repeat;transform:scale(.6)}@media(hover:hover){:host ::ng-deep [role=option]:not([data-selectable=false]):hover .omm-list-item-toggle:before,:host ::ng-deep [role=option]:not([data-selectable=false]):hover .omm-list-item-toggle:after{opacity:1;transform:none}:host ::ng-deep [role=option]:not([data-selected=true]) .omm-list-item-toggle:hover{--omm-list-toggle-check: var(--omm-text);--omm-list-toggle-cover: color-mix(in oklab, var(--omm-text-muted), var(--omm-surface) 60%)}}:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle{--omm-list-toggle-cover: var(--omm-accent);--omm-list-toggle-check: var(--omm-on-accent);border-color:var(--omm-accent)}:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle:before,:host ::ng-deep [role=option][data-selected=true] .omm-list-item-toggle:after{opacity:1;transform:none}\n"] }]
+        }], propDecorators: { multi: [{ type: i0.Input, args: [{ isSignal: true, alias: "multi", required: false }] }], activateOnClick: [{ type: i0.Input, args: [{ isSignal: true, alias: "activateOnClick", required: false }] }], selectionKey: [{ type: i0.Input, args: [{ isSignal: true, alias: "selectionKey", required: false }] }], itemActivate: [{ type: i0.Output, args: ["itemActivate"] }], selectionChange: [{ type: i0.Output, args: ["selectionChange"] }], selectionModeChange: [{ type: i0.Output, args: ["selectionModeChange"] }], items: [{ type: i0.ContentChildren, args: [i0.forwardRef(() => ListItem), { isSignal: true }] }], container: [{ type: i0.ViewChild, args: ['container', { isSignal: true }] }], highlight: [{ type: i0.ViewChild, args: ['highlight', { isSignal: true }] }] } });
 
 /**
  * Marks an element inside an `ommListItem` as the row's selection checkbox
@@ -2681,6 +2918,9 @@ class Select {
      */
     ariaLabel = input(...(ngDevMode ? [undefined, { debugName: "ariaLabel" }] : /* istanbul ignore next */ []));
     selectionChange = output();
+    /** Disabled by the `disabled` input or by a disabled form control. */
+    isDisabled = computed(() => this.disabled() || this.#formDisabled(), ...(ngDevMode ? [{ debugName: "isDisabled" }] : /* istanbul ignore next */ []));
+    #formDisabled = signal(false, ...(ngDevMode ? [{ debugName: "#formDisabled" }] : /* istanbul ignore next */ []));
     optionsContainerMaxHeight = 300;
     /** Rows after this many enter together, so long lists don't trickle in. */
     maxStagger = 8;
@@ -2710,6 +2950,7 @@ class Select {
         return this.options().find((opt) => this.#compareValues(opt.value, selected))?.label || '';
     }, ...(ngDevMode ? [{ debugName: "displayValue" }] : /* istanbul ignore next */ []));
     onChange = () => { };
+    onValidatorChange = () => { };
     onTouched = () => { };
     constructor() {
         afterNextRender(() => this.#ready.set(true));
@@ -2724,14 +2965,26 @@ class Select {
     registerOnTouched(fn) {
         this.onTouched = fn;
     }
-    setDisabledState(_) { }
-    // Validator
-    validate(_) {
-        return this.required() && !this.selectedValue() ? { required: true } : null;
+    setDisabledState(isDisabled) {
+        this.#formDisabled.set(isDisabled);
+        if (isDisabled && this.isOpen())
+            this.closeDropdown();
     }
+    // Validator. Only null/undefined count as empty: 0, false and '' are values.
+    validate(_) {
+        const value = this.selectedValue();
+        return this.required() && (value === null || value === undefined) ? { required: true } : null;
+    }
+    registerOnValidatorChange(fn) {
+        this.onValidatorChange = fn;
+    }
+    #requiredChanged = effect(() => {
+        this.required();
+        untracked(() => this.onValidatorChange());
+    }, ...(ngDevMode ? [{ debugName: "#requiredChanged" }] : /* istanbul ignore next */ []));
     // Event handlers
     onTriggerClick() {
-        if (this.disabled())
+        if (this.isDisabled())
             return;
         this.onTouched();
         if (this.isOpen()) {
@@ -2744,7 +2997,7 @@ class Select {
     // When the dropdown is open, focus has moved to the option elements, so this
     // handler only needs to deal with the closed state.
     onTriggerKeydown(event) {
-        if (this.disabled() || this.isOpen())
+        if (this.isDisabled() || this.isOpen())
             return;
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             event.preventDefault();
@@ -2753,7 +3006,7 @@ class Select {
     }
     onOptionClick(option, evt) {
         evt.preventDefault();
-        if (this.disabled() || option.disabled)
+        if (this.isDisabled() || option.disabled)
             return;
         this.#selectOption(option);
         this.picked.set(true);
@@ -2987,7 +3240,12 @@ class Select {
                 useExisting: forwardRef(() => Select),
                 multi: true,
             },
-        ], viewQueries: [{ propertyName: "triggerButton", first: true, predicate: ["triggerButton"], descendants: true, isSignal: true }, { propertyName: "dropdown", first: true, predicate: ["dropdown"], descendants: true, isSignal: true }, { propertyName: "highlight", first: true, predicate: ["highlight"], descendants: true, isSignal: true }, { propertyName: "optionEls", predicate: ["option"], descendants: true, isSignal: true }], ngImport: i0, template: "@let hasValue = selectedValue() !== null;\r\n<button #triggerButton type=\"button\" [id]=\"triggerButtonId\" class=\"select-trigger\"\r\n  [class.select-trigger--open]=\"isOpen()\" [class.select-trigger--disabled]=\"disabled()\"\r\n  [class.select-trigger--has-value]=\"hasValue\" [disabled]=\"disabled()\" [attr.aria-expanded]=\"isOpen()\"\r\n  [attr.aria-haspopup]=\"'listbox'\" [attr.aria-controls]=\"listboxId\"\r\n  [attr.aria-labelledby]=\"ariaLabel() ? labelId + ' ' + valueId : null\" (click)=\"onTriggerClick()\"\r\n  (keydown)=\"onTriggerKeydown($event)\">\r\n\r\n  @if (ariaLabel()) {\r\n  <span [id]=\"labelId\" hidden>{{ ariaLabel() }}</span>\r\n  }\r\n\r\n  <!-- A new label is a new element: it rolls in while the old one rolls out. -->\r\n  <span [id]=\"valueId\" class=\"select-value\" [class.select-value--placeholder]=\"!hasValue\">\r\n    @for (label of [displayValue()]; track label) {\r\n    <span class=\"select-value-label\" [animate.enter]=\"rollIn()\" animate.leave=\"select-roll-out\">{{ label }}</span>\r\n    }\r\n  </span>\r\n\r\n  <lucide-icon class=\"select-chevron\" [img]=\"chevronIcon\"></lucide-icon>\r\n</button>\r\n\r\n<dialog #dropdown [id]=\"dropdownId\" class=\"select-dropdown\" [class.select-dropdown--picked]=\"picked()\"\r\n  tabindex=\"-1\" [attr.aria-labelledby]=\"ariaLabel() ? labelId : triggerButtonId\" (close)=\"closeDropdown()\"\r\n  (click)=\"onDialogClick($event)\">\r\n\r\n  <!-- The menu's background, on its own so it can spring open without stretching the rows. -->\r\n  <div class=\"select-panel\" aria-hidden=\"true\"></div>\r\n\r\n  <div [id]=\"listboxId\" class=\"select-options\" role=\"listbox\" (keydown)=\"onOptionKeydown($event)\"\r\n    [attr.aria-activedescendant]=\"highlightedIndex() >= 0 ? getOptionId(highlightedIndex()) : null\">\r\n\r\n    <div #highlight class=\"select-highlight\" [class.select-highlight--visible]=\"highlightedIndex() >= 0\"\r\n      aria-hidden=\"true\"></div>\r\n\r\n    @if(options().length === 0){\r\n    <div class=\"select-no-options\">\u2026</div>\r\n    }\r\n\r\n    @for(item of options(); track $index){\r\n    @let selected = isSelected(item);\r\n    <div #option class=\"select-option\" [id]=\"getOptionId($index)\" [style.--i]=\"$index < maxStagger ? $index : maxStagger\"\r\n      [class.select-option--selected]=\"selected\" [class.select-option--highlighted]=\"isOptionHighlighted($index)\"\r\n      [class.select-option--disabled]=\"item.disabled\" role=\"option\" [attr.aria-selected]=\"selected\"\r\n      [attr.aria-disabled]=\"item.disabled\" tabindex=\"-1\" (pointerenter)=\"onOptionPointer($index)\"\r\n      (pointermove)=\"onOptionPointer($index)\" (click)=\"onOptionClick(item, $event)\">\r\n      <span class=\"select-option-label\">{{ item.label }}</span>\r\n      <svg class=\"select-check\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\"\r\n        stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\r\n        <path d=\"M5 12.5l4.5 4.5L19 7.5\" />\r\n      </svg>\r\n    </div>\r\n    }\r\n  </div>\r\n</dialog>\r\n", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--select-menu-padding: var(--omm-spacing-xs);--select-menu-corner: var(--omm-corner);--select-row-corner: calc(var(--select-menu-corner) - var(--select-menu-padding));--select-menu: var(--omm-spring-300-23);--select-menu-close-ms: var(--omm-spring-300-23-arrive-ms);--select-menu-close: var(--omm-spring-300-23-arrive);--select-chevron: var(--omm-spring-300-18);--select-fade: var(--omm-spring-400-34);--select-row: var(--omm-spring-300-24);--select-check: var(--omm-spring-260-26);--select-roll: var(--omm-spring-340-26);--select-lead: var(--omm-spring-620-36);--select-trail: var(--omm-spring-200-20);--select-press: var(--omm-spring-500-18);--select-stagger: 45ms;--select-drop: -14px;--select-pick-pause: .24s;position:relative;width:100%}@media(prefers-reduced-motion:reduce){:host{--select-lead: .12s ease-out;--select-trail: .12s ease-out;--select-stagger: 0ms;--select-drop: 0px}}:host .select-trigger{outline:0;background-color:transparent;border:0;width:100%;display:flex;align-items:center;justify-content:space-between;gap:var(--omm-spacing-xs);padding:0;line-height:normal;border-radius:var(--omm-corner-xs);transition:scale var(--select-press)}:host .select-trigger:active:not(:disabled){scale:.965;transition:none}:host .select-trigger:hover{background-color:transparent}:host .select-trigger:focus-visible{outline:2px solid var(--omm-accent);outline-offset:2px}:host .select-value{display:inline-grid;overflow:hidden;text-align:start}:host .select-value.select-value--placeholder{color:var(--omm-text-muted)}:host .select-value-label{grid-area:1/1;white-space:nowrap}:host .select-roll-in{animation:select-roll-in var(--select-roll) both}:host .select-roll-out{animation:select-roll-out var(--select-roll) both}:host .select-chevron{display:inline-flex;flex:none;margin-block:calc((1lh - var(--omm-icon-size)) / 2);color:var(--omm-text-muted);transition:rotate var(--select-chevron)}:host .select-trigger[aria-expanded=true] .select-chevron{rotate:180deg}:host dialog.select-dropdown{--close-delay: 0ms;position:fixed;margin:0;padding:0;overflow:visible;width:max-content;max-width:calc(100vw - 16px);border:0;outline:0;box-shadow:none;background:transparent;color:var(--omm-text);opacity:0;pointer-events:none;transition:opacity var(--select-fade) var(--close-delay),display var(--select-menu-close-ms) var(--close-delay) allow-discrete,overlay var(--select-menu-close-ms) var(--close-delay) allow-discrete}:host dialog.select-dropdown::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none;background-color:transparent}:host dialog.select-dropdown:not([open])::backdrop{pointer-events:none}:host dialog.select-dropdown.select-dropdown--picked{--close-delay: var(--select-pick-pause)}:host dialog.select-dropdown[open]{opacity:1;pointer-events:auto;transition:opacity var(--select-fade)}@starting-style{:host dialog.select-dropdown[open]{opacity:0}}:host .select-panel{position:absolute;inset:0;border:1px solid var(--omm-pane-surface-outline);border-radius:var(--select-menu-corner);background-color:var(--omm-pane-surface);transform-origin:50% 0;scale:.9 0;transition:scale var(--select-menu-close) var(--close-delay)}:host .select-options{position:relative;max-height:inherit;padding:var(--select-menu-padding);overflow-y:auto;overscroll-behavior:contain;clip-path:inset(0 0 100% 0);transition:clip-path var(--select-menu-close) var(--close-delay)}:host .select-dropdown--above .select-panel{transform-origin:50% 100%}:host .select-dropdown--above .select-options{clip-path:inset(100% 0 0 0)}:host dialog[open] .select-panel{scale:1;transition:scale var(--select-menu)}@starting-style{:host dialog[open] .select-panel{scale:.9 0}}:host dialog[open] .select-options{clip-path:inset(0);transition:clip-path var(--select-menu)}@starting-style{:host dialog[open] .select-options{clip-path:inset(0 0 100% 0)}}@starting-style{:host dialog[open].select-dropdown--above .select-options{clip-path:inset(100% 0 0 0)}}:host .select-option{position:relative;display:flex;align-items:center;gap:var(--omm-spacing);min-height:2.75rem;padding-inline:var(--omm-spacing-s);border-radius:var(--select-row-corner);cursor:pointer;opacity:0;translate:0 var(--select-drop);transition:opacity var(--select-menu-close) var(--close-delay),translate var(--select-menu-close) var(--close-delay)}:host .select-option:focus-visible{outline:none}:host .select-option.select-option--disabled{color:var(--omm-text-muted);cursor:default}:host dialog[open] .select-option{opacity:1;translate:0;transition:opacity var(--select-row),translate var(--select-row);transition-delay:calc(50ms + var(--i, 0) * var(--select-stagger))}@starting-style{:host dialog[open] .select-option{opacity:0;translate:0 var(--select-drop)}}:host .select-option-label{flex:1;white-space:nowrap}:host .select-check{flex:none;width:1.125rem;height:1.125rem;color:var(--omm-accent)}:host .select-check path{stroke-dasharray:22;stroke-dashoffset:22;transition:stroke-dashoffset var(--select-check)}:host .select-option--selected .select-check path{stroke-dashoffset:0}:host .select-highlight{position:absolute;top:var(--hl-top);height:calc(var(--hl-bottom) - var(--hl-top));inset-inline:var(--select-menu-padding);border-radius:var(--select-row-corner);background-color:var(--omm-overlay-weak);opacity:0;pointer-events:none;transition:opacity var(--select-fade),--hl-top var(--select-trail),--hl-bottom var(--select-lead)}:host .select-highlight[data-dir=up]{transition:opacity var(--select-fade),--hl-top var(--select-lead),--hl-bottom var(--select-trail)}:host .select-highlight.select-highlight--visible{opacity:1}:host .select-highlight.select-highlight--instant{transition:none}:host .select-no-options{padding:var(--omm-spacing-s);color:var(--omm-text-muted)}@keyframes select-roll-in{0%{translate:0 100%;opacity:0}}@keyframes select-roll-out{to{translate:0 -100%;opacity:0}}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }] });
+            {
+                provide: NG_VALIDATORS,
+                useExisting: forwardRef(() => Select),
+                multi: true,
+            },
+        ], viewQueries: [{ propertyName: "triggerButton", first: true, predicate: ["triggerButton"], descendants: true, isSignal: true }, { propertyName: "dropdown", first: true, predicate: ["dropdown"], descendants: true, isSignal: true }, { propertyName: "highlight", first: true, predicate: ["highlight"], descendants: true, isSignal: true }, { propertyName: "optionEls", predicate: ["option"], descendants: true, isSignal: true }], ngImport: i0, template: "@let hasValue = selectedValue() !== null;\n<button #triggerButton type=\"button\" [id]=\"triggerButtonId\" class=\"select-trigger\"\n  [class.select-trigger--open]=\"isOpen()\" [class.select-trigger--disabled]=\"isDisabled()\"\n  [class.select-trigger--has-value]=\"hasValue\" [disabled]=\"isDisabled()\" [attr.aria-expanded]=\"isOpen()\"\n  [attr.aria-haspopup]=\"'listbox'\" [attr.aria-controls]=\"listboxId\"\n  [attr.aria-labelledby]=\"ariaLabel() ? labelId + ' ' + valueId : null\" (click)=\"onTriggerClick()\"\n  (keydown)=\"onTriggerKeydown($event)\">\n\n  @if (ariaLabel()) {\n  <span [id]=\"labelId\" hidden>{{ ariaLabel() }}</span>\n  }\n\n  <!-- A new label is a new element: it rolls in while the old one rolls out. -->\n  <span [id]=\"valueId\" class=\"select-value\" [class.select-value--placeholder]=\"!hasValue\">\n    @for (label of [displayValue()]; track label) {\n    <span class=\"select-value-label\" [animate.enter]=\"rollIn()\" animate.leave=\"select-roll-out\">{{ label }}</span>\n    }\n  </span>\n\n  <lucide-icon class=\"select-chevron\" [img]=\"chevronIcon\"></lucide-icon>\n</button>\n\n<dialog #dropdown [id]=\"dropdownId\" class=\"select-dropdown\" [class.select-dropdown--picked]=\"picked()\"\n  tabindex=\"-1\" [attr.aria-labelledby]=\"ariaLabel() ? labelId : triggerButtonId\" (close)=\"closeDropdown()\"\n  (click)=\"onDialogClick($event)\">\n\n  <!-- The menu's background, on its own so it can spring open without stretching the rows. -->\n  <div class=\"select-panel\" aria-hidden=\"true\"></div>\n\n  <div [id]=\"listboxId\" class=\"select-options\" role=\"listbox\" (keydown)=\"onOptionKeydown($event)\"\n    [attr.aria-activedescendant]=\"highlightedIndex() >= 0 ? getOptionId(highlightedIndex()) : null\">\n\n    <div #highlight class=\"select-highlight\" [class.select-highlight--visible]=\"highlightedIndex() >= 0\"\n      aria-hidden=\"true\"></div>\n\n    @if(options().length === 0){\n    <div class=\"select-no-options\">\u2026</div>\n    }\n\n    @for(item of options(); track $index){\n    @let selected = isSelected(item);\n    <div #option class=\"select-option\" [id]=\"getOptionId($index)\" [style.--i]=\"$index < maxStagger ? $index : maxStagger\"\n      [class.select-option--selected]=\"selected\" [class.select-option--highlighted]=\"isOptionHighlighted($index)\"\n      [class.select-option--disabled]=\"item.disabled\" role=\"option\" [attr.aria-selected]=\"selected\"\n      [attr.aria-disabled]=\"item.disabled\" tabindex=\"-1\" (pointerenter)=\"onOptionPointer($index)\"\n      (pointermove)=\"onOptionPointer($index)\" (click)=\"onOptionClick(item, $event)\">\n      <span class=\"select-option-label\">{{ item.label }}</span>\n      <svg class=\"select-check\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\"\n        stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n        <path d=\"M5 12.5l4.5 4.5L19 7.5\" />\n      </svg>\n    </div>\n    }\n  </div>\n</dialog>\n", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--select-menu-padding: var(--omm-spacing-xs);--select-menu-corner: var(--omm-corner);--select-row-corner: calc(var(--select-menu-corner) - var(--select-menu-padding));--select-menu: var(--omm-spring-300-23);--select-menu-close-ms: var(--omm-spring-300-23-arrive-ms);--select-menu-close: var(--omm-spring-300-23-arrive);--select-chevron: var(--omm-spring-300-18);--select-fade: var(--omm-spring-400-34);--select-row: var(--omm-spring-300-24);--select-check: var(--omm-spring-260-26);--select-roll: var(--omm-spring-340-26);--select-lead: var(--omm-spring-620-36);--select-trail: var(--omm-spring-200-20);--select-press: var(--omm-spring-500-18);--select-stagger: 45ms;--select-drop: -14px;--select-pick-pause: .24s;position:relative;width:100%}@media(prefers-reduced-motion:reduce){:host{--select-lead: .12s ease-out;--select-trail: .12s ease-out;--select-stagger: 0ms;--select-drop: 0px}}:host .select-trigger{outline:0;background-color:transparent;border:0;width:100%;display:flex;align-items:center;justify-content:space-between;gap:var(--omm-spacing-xs);padding:0;line-height:normal;border-radius:var(--omm-corner-xs);transition:scale var(--select-press)}:host .select-trigger:active:not(:disabled){scale:.965;transition:none}:host .select-trigger:hover{background-color:transparent}:host .select-trigger:focus-visible{outline:2px solid var(--omm-accent);outline-offset:2px}:host .select-value{display:inline-grid;overflow:hidden;text-align:start}:host .select-value.select-value--placeholder{color:var(--omm-text-muted)}:host .select-value-label{grid-area:1/1;white-space:nowrap}:host .select-roll-in{animation:select-roll-in var(--select-roll) both}:host .select-roll-out{animation:select-roll-out var(--select-roll) both}:host .select-chevron{display:inline-flex;flex:none;margin-block:calc((1lh - var(--omm-icon-size)) / 2);color:var(--omm-text-muted);transition:rotate var(--select-chevron)}:host .select-trigger[aria-expanded=true] .select-chevron{rotate:180deg}:host dialog.select-dropdown{--close-delay: 0ms;position:fixed;margin:0;padding:0;overflow:visible;width:max-content;max-width:calc(100vw - 16px);border:0;outline:0;box-shadow:none;background:transparent;color:var(--omm-text);opacity:0;pointer-events:none;transition:opacity var(--select-fade) var(--close-delay),display var(--select-menu-close-ms) var(--close-delay) allow-discrete,overlay var(--select-menu-close-ms) var(--close-delay) allow-discrete}:host dialog.select-dropdown::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none;background-color:transparent}:host dialog.select-dropdown:not([open])::backdrop{pointer-events:none}:host dialog.select-dropdown.select-dropdown--picked{--close-delay: var(--select-pick-pause)}:host dialog.select-dropdown[open]{opacity:1;pointer-events:auto;transition:opacity var(--select-fade)}@starting-style{:host dialog.select-dropdown[open]{opacity:0}}:host .select-panel{position:absolute;inset:0;border:1px solid var(--omm-pane-surface-outline);border-radius:var(--select-menu-corner);background-color:var(--omm-pane-surface);transform-origin:50% 0;scale:.9 0;transition:scale var(--select-menu-close) var(--close-delay)}:host .select-options{position:relative;max-height:inherit;padding:var(--select-menu-padding);overflow-y:auto;overscroll-behavior:contain;clip-path:inset(0 0 100% 0);transition:clip-path var(--select-menu-close) var(--close-delay)}:host .select-dropdown--above .select-panel{transform-origin:50% 100%}:host .select-dropdown--above .select-options{clip-path:inset(100% 0 0 0)}:host dialog[open] .select-panel{scale:1;transition:scale var(--select-menu)}@starting-style{:host dialog[open] .select-panel{scale:.9 0}}:host dialog[open] .select-options{clip-path:inset(0);transition:clip-path var(--select-menu)}@starting-style{:host dialog[open] .select-options{clip-path:inset(0 0 100% 0)}}@starting-style{:host dialog[open].select-dropdown--above .select-options{clip-path:inset(100% 0 0 0)}}:host .select-option{position:relative;display:flex;align-items:center;gap:var(--omm-spacing);min-height:2.75rem;padding-inline:var(--omm-spacing-s);border-radius:var(--select-row-corner);cursor:pointer;opacity:0;translate:0 var(--select-drop);transition:opacity var(--select-menu-close) var(--close-delay),translate var(--select-menu-close) var(--close-delay)}:host .select-option:focus-visible{outline:none}:host .select-option.select-option--disabled{color:var(--omm-text-muted);cursor:default}:host dialog[open] .select-option{opacity:1;translate:0;transition:opacity var(--select-row),translate var(--select-row);transition-delay:calc(50ms + var(--i, 0) * var(--select-stagger))}@starting-style{:host dialog[open] .select-option{opacity:0;translate:0 var(--select-drop)}}:host .select-option-label{flex:1;white-space:nowrap}:host .select-check{flex:none;width:1.125rem;height:1.125rem;color:var(--omm-accent)}:host .select-check path{stroke-dasharray:22;stroke-dashoffset:22;transition:stroke-dashoffset var(--select-check)}:host .select-option--selected .select-check path{stroke-dashoffset:0}:host .select-highlight{position:absolute;top:var(--hl-top);height:calc(var(--hl-bottom) - var(--hl-top));inset-inline:var(--select-menu-padding);border-radius:var(--select-row-corner);background-color:var(--omm-overlay-weak);opacity:0;pointer-events:none;transition:opacity var(--select-fade),--hl-top var(--select-trail),--hl-bottom var(--select-lead)}:host .select-highlight[data-dir=up]{transition:opacity var(--select-fade),--hl-top var(--select-lead),--hl-bottom var(--select-trail)}:host .select-highlight.select-highlight--visible{opacity:1}:host .select-highlight.select-highlight--instant{transition:none}:host .select-no-options{padding:var(--omm-spacing-s);color:var(--omm-text-muted)}@keyframes select-roll-in{0%{translate:0 100%;opacity:0}}@keyframes select-roll-out{to{translate:0 -100%;opacity:0}}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }] });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: Select, decorators: [{
             type: Component,
@@ -2997,7 +3255,12 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                             useExisting: forwardRef(() => Select),
                             multi: true,
                         },
-                    ], template: "@let hasValue = selectedValue() !== null;\r\n<button #triggerButton type=\"button\" [id]=\"triggerButtonId\" class=\"select-trigger\"\r\n  [class.select-trigger--open]=\"isOpen()\" [class.select-trigger--disabled]=\"disabled()\"\r\n  [class.select-trigger--has-value]=\"hasValue\" [disabled]=\"disabled()\" [attr.aria-expanded]=\"isOpen()\"\r\n  [attr.aria-haspopup]=\"'listbox'\" [attr.aria-controls]=\"listboxId\"\r\n  [attr.aria-labelledby]=\"ariaLabel() ? labelId + ' ' + valueId : null\" (click)=\"onTriggerClick()\"\r\n  (keydown)=\"onTriggerKeydown($event)\">\r\n\r\n  @if (ariaLabel()) {\r\n  <span [id]=\"labelId\" hidden>{{ ariaLabel() }}</span>\r\n  }\r\n\r\n  <!-- A new label is a new element: it rolls in while the old one rolls out. -->\r\n  <span [id]=\"valueId\" class=\"select-value\" [class.select-value--placeholder]=\"!hasValue\">\r\n    @for (label of [displayValue()]; track label) {\r\n    <span class=\"select-value-label\" [animate.enter]=\"rollIn()\" animate.leave=\"select-roll-out\">{{ label }}</span>\r\n    }\r\n  </span>\r\n\r\n  <lucide-icon class=\"select-chevron\" [img]=\"chevronIcon\"></lucide-icon>\r\n</button>\r\n\r\n<dialog #dropdown [id]=\"dropdownId\" class=\"select-dropdown\" [class.select-dropdown--picked]=\"picked()\"\r\n  tabindex=\"-1\" [attr.aria-labelledby]=\"ariaLabel() ? labelId : triggerButtonId\" (close)=\"closeDropdown()\"\r\n  (click)=\"onDialogClick($event)\">\r\n\r\n  <!-- The menu's background, on its own so it can spring open without stretching the rows. -->\r\n  <div class=\"select-panel\" aria-hidden=\"true\"></div>\r\n\r\n  <div [id]=\"listboxId\" class=\"select-options\" role=\"listbox\" (keydown)=\"onOptionKeydown($event)\"\r\n    [attr.aria-activedescendant]=\"highlightedIndex() >= 0 ? getOptionId(highlightedIndex()) : null\">\r\n\r\n    <div #highlight class=\"select-highlight\" [class.select-highlight--visible]=\"highlightedIndex() >= 0\"\r\n      aria-hidden=\"true\"></div>\r\n\r\n    @if(options().length === 0){\r\n    <div class=\"select-no-options\">\u2026</div>\r\n    }\r\n\r\n    @for(item of options(); track $index){\r\n    @let selected = isSelected(item);\r\n    <div #option class=\"select-option\" [id]=\"getOptionId($index)\" [style.--i]=\"$index < maxStagger ? $index : maxStagger\"\r\n      [class.select-option--selected]=\"selected\" [class.select-option--highlighted]=\"isOptionHighlighted($index)\"\r\n      [class.select-option--disabled]=\"item.disabled\" role=\"option\" [attr.aria-selected]=\"selected\"\r\n      [attr.aria-disabled]=\"item.disabled\" tabindex=\"-1\" (pointerenter)=\"onOptionPointer($index)\"\r\n      (pointermove)=\"onOptionPointer($index)\" (click)=\"onOptionClick(item, $event)\">\r\n      <span class=\"select-option-label\">{{ item.label }}</span>\r\n      <svg class=\"select-check\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\"\r\n        stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\r\n        <path d=\"M5 12.5l4.5 4.5L19 7.5\" />\r\n      </svg>\r\n    </div>\r\n    }\r\n  </div>\r\n</dialog>\r\n", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--select-menu-padding: var(--omm-spacing-xs);--select-menu-corner: var(--omm-corner);--select-row-corner: calc(var(--select-menu-corner) - var(--select-menu-padding));--select-menu: var(--omm-spring-300-23);--select-menu-close-ms: var(--omm-spring-300-23-arrive-ms);--select-menu-close: var(--omm-spring-300-23-arrive);--select-chevron: var(--omm-spring-300-18);--select-fade: var(--omm-spring-400-34);--select-row: var(--omm-spring-300-24);--select-check: var(--omm-spring-260-26);--select-roll: var(--omm-spring-340-26);--select-lead: var(--omm-spring-620-36);--select-trail: var(--omm-spring-200-20);--select-press: var(--omm-spring-500-18);--select-stagger: 45ms;--select-drop: -14px;--select-pick-pause: .24s;position:relative;width:100%}@media(prefers-reduced-motion:reduce){:host{--select-lead: .12s ease-out;--select-trail: .12s ease-out;--select-stagger: 0ms;--select-drop: 0px}}:host .select-trigger{outline:0;background-color:transparent;border:0;width:100%;display:flex;align-items:center;justify-content:space-between;gap:var(--omm-spacing-xs);padding:0;line-height:normal;border-radius:var(--omm-corner-xs);transition:scale var(--select-press)}:host .select-trigger:active:not(:disabled){scale:.965;transition:none}:host .select-trigger:hover{background-color:transparent}:host .select-trigger:focus-visible{outline:2px solid var(--omm-accent);outline-offset:2px}:host .select-value{display:inline-grid;overflow:hidden;text-align:start}:host .select-value.select-value--placeholder{color:var(--omm-text-muted)}:host .select-value-label{grid-area:1/1;white-space:nowrap}:host .select-roll-in{animation:select-roll-in var(--select-roll) both}:host .select-roll-out{animation:select-roll-out var(--select-roll) both}:host .select-chevron{display:inline-flex;flex:none;margin-block:calc((1lh - var(--omm-icon-size)) / 2);color:var(--omm-text-muted);transition:rotate var(--select-chevron)}:host .select-trigger[aria-expanded=true] .select-chevron{rotate:180deg}:host dialog.select-dropdown{--close-delay: 0ms;position:fixed;margin:0;padding:0;overflow:visible;width:max-content;max-width:calc(100vw - 16px);border:0;outline:0;box-shadow:none;background:transparent;color:var(--omm-text);opacity:0;pointer-events:none;transition:opacity var(--select-fade) var(--close-delay),display var(--select-menu-close-ms) var(--close-delay) allow-discrete,overlay var(--select-menu-close-ms) var(--close-delay) allow-discrete}:host dialog.select-dropdown::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none;background-color:transparent}:host dialog.select-dropdown:not([open])::backdrop{pointer-events:none}:host dialog.select-dropdown.select-dropdown--picked{--close-delay: var(--select-pick-pause)}:host dialog.select-dropdown[open]{opacity:1;pointer-events:auto;transition:opacity var(--select-fade)}@starting-style{:host dialog.select-dropdown[open]{opacity:0}}:host .select-panel{position:absolute;inset:0;border:1px solid var(--omm-pane-surface-outline);border-radius:var(--select-menu-corner);background-color:var(--omm-pane-surface);transform-origin:50% 0;scale:.9 0;transition:scale var(--select-menu-close) var(--close-delay)}:host .select-options{position:relative;max-height:inherit;padding:var(--select-menu-padding);overflow-y:auto;overscroll-behavior:contain;clip-path:inset(0 0 100% 0);transition:clip-path var(--select-menu-close) var(--close-delay)}:host .select-dropdown--above .select-panel{transform-origin:50% 100%}:host .select-dropdown--above .select-options{clip-path:inset(100% 0 0 0)}:host dialog[open] .select-panel{scale:1;transition:scale var(--select-menu)}@starting-style{:host dialog[open] .select-panel{scale:.9 0}}:host dialog[open] .select-options{clip-path:inset(0);transition:clip-path var(--select-menu)}@starting-style{:host dialog[open] .select-options{clip-path:inset(0 0 100% 0)}}@starting-style{:host dialog[open].select-dropdown--above .select-options{clip-path:inset(100% 0 0 0)}}:host .select-option{position:relative;display:flex;align-items:center;gap:var(--omm-spacing);min-height:2.75rem;padding-inline:var(--omm-spacing-s);border-radius:var(--select-row-corner);cursor:pointer;opacity:0;translate:0 var(--select-drop);transition:opacity var(--select-menu-close) var(--close-delay),translate var(--select-menu-close) var(--close-delay)}:host .select-option:focus-visible{outline:none}:host .select-option.select-option--disabled{color:var(--omm-text-muted);cursor:default}:host dialog[open] .select-option{opacity:1;translate:0;transition:opacity var(--select-row),translate var(--select-row);transition-delay:calc(50ms + var(--i, 0) * var(--select-stagger))}@starting-style{:host dialog[open] .select-option{opacity:0;translate:0 var(--select-drop)}}:host .select-option-label{flex:1;white-space:nowrap}:host .select-check{flex:none;width:1.125rem;height:1.125rem;color:var(--omm-accent)}:host .select-check path{stroke-dasharray:22;stroke-dashoffset:22;transition:stroke-dashoffset var(--select-check)}:host .select-option--selected .select-check path{stroke-dashoffset:0}:host .select-highlight{position:absolute;top:var(--hl-top);height:calc(var(--hl-bottom) - var(--hl-top));inset-inline:var(--select-menu-padding);border-radius:var(--select-row-corner);background-color:var(--omm-overlay-weak);opacity:0;pointer-events:none;transition:opacity var(--select-fade),--hl-top var(--select-trail),--hl-bottom var(--select-lead)}:host .select-highlight[data-dir=up]{transition:opacity var(--select-fade),--hl-top var(--select-lead),--hl-bottom var(--select-trail)}:host .select-highlight.select-highlight--visible{opacity:1}:host .select-highlight.select-highlight--instant{transition:none}:host .select-no-options{padding:var(--omm-spacing-s);color:var(--omm-text-muted)}@keyframes select-roll-in{0%{translate:0 100%;opacity:0}}@keyframes select-roll-out{to{translate:0 -100%;opacity:0}}\n"] }]
+                        {
+                            provide: NG_VALIDATORS,
+                            useExisting: forwardRef(() => Select),
+                            multi: true,
+                        },
+                    ], template: "@let hasValue = selectedValue() !== null;\n<button #triggerButton type=\"button\" [id]=\"triggerButtonId\" class=\"select-trigger\"\n  [class.select-trigger--open]=\"isOpen()\" [class.select-trigger--disabled]=\"isDisabled()\"\n  [class.select-trigger--has-value]=\"hasValue\" [disabled]=\"isDisabled()\" [attr.aria-expanded]=\"isOpen()\"\n  [attr.aria-haspopup]=\"'listbox'\" [attr.aria-controls]=\"listboxId\"\n  [attr.aria-labelledby]=\"ariaLabel() ? labelId + ' ' + valueId : null\" (click)=\"onTriggerClick()\"\n  (keydown)=\"onTriggerKeydown($event)\">\n\n  @if (ariaLabel()) {\n  <span [id]=\"labelId\" hidden>{{ ariaLabel() }}</span>\n  }\n\n  <!-- A new label is a new element: it rolls in while the old one rolls out. -->\n  <span [id]=\"valueId\" class=\"select-value\" [class.select-value--placeholder]=\"!hasValue\">\n    @for (label of [displayValue()]; track label) {\n    <span class=\"select-value-label\" [animate.enter]=\"rollIn()\" animate.leave=\"select-roll-out\">{{ label }}</span>\n    }\n  </span>\n\n  <lucide-icon class=\"select-chevron\" [img]=\"chevronIcon\"></lucide-icon>\n</button>\n\n<dialog #dropdown [id]=\"dropdownId\" class=\"select-dropdown\" [class.select-dropdown--picked]=\"picked()\"\n  tabindex=\"-1\" [attr.aria-labelledby]=\"ariaLabel() ? labelId : triggerButtonId\" (close)=\"closeDropdown()\"\n  (click)=\"onDialogClick($event)\">\n\n  <!-- The menu's background, on its own so it can spring open without stretching the rows. -->\n  <div class=\"select-panel\" aria-hidden=\"true\"></div>\n\n  <div [id]=\"listboxId\" class=\"select-options\" role=\"listbox\" (keydown)=\"onOptionKeydown($event)\"\n    [attr.aria-activedescendant]=\"highlightedIndex() >= 0 ? getOptionId(highlightedIndex()) : null\">\n\n    <div #highlight class=\"select-highlight\" [class.select-highlight--visible]=\"highlightedIndex() >= 0\"\n      aria-hidden=\"true\"></div>\n\n    @if(options().length === 0){\n    <div class=\"select-no-options\">\u2026</div>\n    }\n\n    @for(item of options(); track $index){\n    @let selected = isSelected(item);\n    <div #option class=\"select-option\" [id]=\"getOptionId($index)\" [style.--i]=\"$index < maxStagger ? $index : maxStagger\"\n      [class.select-option--selected]=\"selected\" [class.select-option--highlighted]=\"isOptionHighlighted($index)\"\n      [class.select-option--disabled]=\"item.disabled\" role=\"option\" [attr.aria-selected]=\"selected\"\n      [attr.aria-disabled]=\"item.disabled\" tabindex=\"-1\" (pointerenter)=\"onOptionPointer($index)\"\n      (pointermove)=\"onOptionPointer($index)\" (click)=\"onOptionClick(item, $event)\">\n      <span class=\"select-option-label\">{{ item.label }}</span>\n      <svg class=\"select-check\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\"\n        stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\">\n        <path d=\"M5 12.5l4.5 4.5L19 7.5\" />\n      </svg>\n    </div>\n    }\n  </div>\n</dialog>\n", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--select-menu-padding: var(--omm-spacing-xs);--select-menu-corner: var(--omm-corner);--select-row-corner: calc(var(--select-menu-corner) - var(--select-menu-padding));--select-menu: var(--omm-spring-300-23);--select-menu-close-ms: var(--omm-spring-300-23-arrive-ms);--select-menu-close: var(--omm-spring-300-23-arrive);--select-chevron: var(--omm-spring-300-18);--select-fade: var(--omm-spring-400-34);--select-row: var(--omm-spring-300-24);--select-check: var(--omm-spring-260-26);--select-roll: var(--omm-spring-340-26);--select-lead: var(--omm-spring-620-36);--select-trail: var(--omm-spring-200-20);--select-press: var(--omm-spring-500-18);--select-stagger: 45ms;--select-drop: -14px;--select-pick-pause: .24s;position:relative;width:100%}@media(prefers-reduced-motion:reduce){:host{--select-lead: .12s ease-out;--select-trail: .12s ease-out;--select-stagger: 0ms;--select-drop: 0px}}:host .select-trigger{outline:0;background-color:transparent;border:0;width:100%;display:flex;align-items:center;justify-content:space-between;gap:var(--omm-spacing-xs);padding:0;line-height:normal;border-radius:var(--omm-corner-xs);transition:scale var(--select-press)}:host .select-trigger:active:not(:disabled){scale:.965;transition:none}:host .select-trigger:hover{background-color:transparent}:host .select-trigger:focus-visible{outline:2px solid var(--omm-accent);outline-offset:2px}:host .select-value{display:inline-grid;overflow:hidden;text-align:start}:host .select-value.select-value--placeholder{color:var(--omm-text-muted)}:host .select-value-label{grid-area:1/1;white-space:nowrap}:host .select-roll-in{animation:select-roll-in var(--select-roll) both}:host .select-roll-out{animation:select-roll-out var(--select-roll) both}:host .select-chevron{display:inline-flex;flex:none;margin-block:calc((1lh - var(--omm-icon-size)) / 2);color:var(--omm-text-muted);transition:rotate var(--select-chevron)}:host .select-trigger[aria-expanded=true] .select-chevron{rotate:180deg}:host dialog.select-dropdown{--close-delay: 0ms;position:fixed;margin:0;padding:0;overflow:visible;width:max-content;max-width:calc(100vw - 16px);border:0;outline:0;box-shadow:none;background:transparent;color:var(--omm-text);opacity:0;pointer-events:none;transition:opacity var(--select-fade) var(--close-delay),display var(--select-menu-close-ms) var(--close-delay) allow-discrete,overlay var(--select-menu-close-ms) var(--close-delay) allow-discrete}:host dialog.select-dropdown::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none;background-color:transparent}:host dialog.select-dropdown:not([open])::backdrop{pointer-events:none}:host dialog.select-dropdown.select-dropdown--picked{--close-delay: var(--select-pick-pause)}:host dialog.select-dropdown[open]{opacity:1;pointer-events:auto;transition:opacity var(--select-fade)}@starting-style{:host dialog.select-dropdown[open]{opacity:0}}:host .select-panel{position:absolute;inset:0;border:1px solid var(--omm-pane-surface-outline);border-radius:var(--select-menu-corner);background-color:var(--omm-pane-surface);transform-origin:50% 0;scale:.9 0;transition:scale var(--select-menu-close) var(--close-delay)}:host .select-options{position:relative;max-height:inherit;padding:var(--select-menu-padding);overflow-y:auto;overscroll-behavior:contain;clip-path:inset(0 0 100% 0);transition:clip-path var(--select-menu-close) var(--close-delay)}:host .select-dropdown--above .select-panel{transform-origin:50% 100%}:host .select-dropdown--above .select-options{clip-path:inset(100% 0 0 0)}:host dialog[open] .select-panel{scale:1;transition:scale var(--select-menu)}@starting-style{:host dialog[open] .select-panel{scale:.9 0}}:host dialog[open] .select-options{clip-path:inset(0);transition:clip-path var(--select-menu)}@starting-style{:host dialog[open] .select-options{clip-path:inset(0 0 100% 0)}}@starting-style{:host dialog[open].select-dropdown--above .select-options{clip-path:inset(100% 0 0 0)}}:host .select-option{position:relative;display:flex;align-items:center;gap:var(--omm-spacing);min-height:2.75rem;padding-inline:var(--omm-spacing-s);border-radius:var(--select-row-corner);cursor:pointer;opacity:0;translate:0 var(--select-drop);transition:opacity var(--select-menu-close) var(--close-delay),translate var(--select-menu-close) var(--close-delay)}:host .select-option:focus-visible{outline:none}:host .select-option.select-option--disabled{color:var(--omm-text-muted);cursor:default}:host dialog[open] .select-option{opacity:1;translate:0;transition:opacity var(--select-row),translate var(--select-row);transition-delay:calc(50ms + var(--i, 0) * var(--select-stagger))}@starting-style{:host dialog[open] .select-option{opacity:0;translate:0 var(--select-drop)}}:host .select-option-label{flex:1;white-space:nowrap}:host .select-check{flex:none;width:1.125rem;height:1.125rem;color:var(--omm-accent)}:host .select-check path{stroke-dasharray:22;stroke-dashoffset:22;transition:stroke-dashoffset var(--select-check)}:host .select-option--selected .select-check path{stroke-dashoffset:0}:host .select-highlight{position:absolute;top:var(--hl-top);height:calc(var(--hl-bottom) - var(--hl-top));inset-inline:var(--select-menu-padding);border-radius:var(--select-row-corner);background-color:var(--omm-overlay-weak);opacity:0;pointer-events:none;transition:opacity var(--select-fade),--hl-top var(--select-trail),--hl-bottom var(--select-lead)}:host .select-highlight[data-dir=up]{transition:opacity var(--select-fade),--hl-top var(--select-lead),--hl-bottom var(--select-trail)}:host .select-highlight.select-highlight--visible{opacity:1}:host .select-highlight.select-highlight--instant{transition:none}:host .select-no-options{padding:var(--omm-spacing-s);color:var(--omm-text-muted)}@keyframes select-roll-in{0%{translate:0 100%;opacity:0}}@keyframes select-roll-out{to{translate:0 -100%;opacity:0}}\n"] }]
         }], ctorParameters: () => [], propDecorators: { options: [{ type: i0.Input, args: [{ isSignal: true, alias: "options", required: true }] }], required: [{ type: i0.Input, args: [{ isSignal: true, alias: "required", required: false }] }], disabled: [{ type: i0.Input, args: [{ isSignal: true, alias: "disabled", required: false }] }], placeholder: [{ type: i0.Input, args: [{ isSignal: true, alias: "placeholder", required: false }] }], ariaLabel: [{ type: i0.Input, args: [{ isSignal: true, alias: "ariaLabel", required: false }] }], selectionChange: [{ type: i0.Output, args: ["selectionChange"] }], triggerButton: [{ type: i0.ViewChild, args: ['triggerButton', { isSignal: true }] }], dropdown: [{ type: i0.ViewChild, args: ['dropdown', { isSignal: true }] }], highlight: [{ type: i0.ViewChild, args: ['highlight', { isSignal: true }] }], optionEls: [{ type: i0.ViewChildren, args: ['option', { isSignal: true }] }] } });
 
 /**
@@ -3080,6 +3343,7 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
 
 class CollectionTree {
     #confirm = inject(ConfirmService);
+    #translate = inject(TranslateService);
     #env = inject(EnvironmentService);
     #host = inject(ElementRef);
     nodes = input.required(...(ngDevMode ? [{ debugName: "nodes" }] : /* istanbul ignore next */ []));
@@ -3124,6 +3388,29 @@ class CollectionTree {
                 this.hideHighlight();
         });
     });
+    #prevFlat = [];
+    /**
+     * The active (tabbable) row went away, deleted or hidden by a collapse: move
+     * it to the nearest visible ancestor, else to the row now at its place, so
+     * the tree stays reachable with Tab.
+     */
+    #activeRowEffect = effect(() => {
+        const flat = this.flat();
+        untracked(() => {
+            const prevFlat = this.#prevFlat;
+            this.#prevFlat = flat;
+            const id = this.activeId();
+            if (id === undefined || flat.some((f) => f.node.id === id))
+                return;
+            const visible = new Set(flat.map((f) => f.node.id));
+            let next = this.#ancestors(id).find((a) => visible.has(a));
+            if (!next) {
+                const prevIdx = Math.max(prevFlat.findIndex((f) => f.node.id === id), 0);
+                next = flat[Math.min(prevIdx, flat.length - 1)]?.node.id;
+            }
+            this.activeId.set(next);
+        });
+    }, ...(ngDevMode ? [{ debugName: "#activeRowEffect" }] : /* istanbul ignore next */ []));
     #pendingEditEffect = effect(() => {
         const pending = this.pendingEditId();
         const rows = this.rowEls();
@@ -3201,17 +3488,28 @@ class CollectionTree {
     /** Imperative API: focus a row's name input so the user can rename it. */
     editNode(id) {
         // Expand all ancestors so the node is visible.
-        const all = this.nodes();
-        const byId = new Map(all.map((n) => [n.id, n]));
         const next = new Set(this.expanded());
-        let cursor = byId.get(id)?.parentId;
-        while (cursor) {
-            next.add(cursor);
-            cursor = byId.get(cursor)?.parentId;
-        }
+        for (const a of this.#ancestors(id))
+            next.add(a);
         this.expanded.set(next);
         this.activeId.set(id);
         this.pendingEditId.set(id);
+    }
+    /**
+     * Ancestor ids of a node, nearest first. Stops at a repeated id, so a cyclic
+     * `parentId` chain in the data cannot hang the tree.
+     */
+    #ancestors(id) {
+        const byId = new Map(this.nodes().map((n) => [n.id, n]));
+        const out = [];
+        const seen = new Set([id]);
+        let cursor = byId.get(id)?.parentId;
+        while (cursor && !seen.has(cursor)) {
+            seen.add(cursor);
+            out.push(cursor);
+            cursor = byId.get(cursor)?.parentId;
+        }
+        return out;
     }
     toggleExpanded(id, event) {
         event?.stopPropagation();
@@ -3245,8 +3543,10 @@ class CollectionTree {
     }
     async onDeleteClick(node) {
         const l = this.labels();
-        const message = (l.deleteMessage ?? 'Delete "{{name}}"?').replace('{{name}}', node.name);
-        const ok = await this.#confirm.confirm(message, l.deleteTitle, l.delete);
+        const message = l.deleteMessage
+            ? l.deleteMessage.replace('{{name}}', node.name)
+            : this.#translate.instant(_('omm.ui.collection-tree.delete-message'), { name: node.name });
+        const ok = await this.#confirm.confirmDestructive(message, l.delete ?? this.#translate.instant('omm.ui.collection-tree.delete'), { title: l.deleteTitle });
         if (!ok)
             return;
         this.deleteRequest.emit({ id: node.id });
@@ -3281,12 +3581,14 @@ class CollectionTree {
         const flat = this.flat();
         if (!flat.length)
             return;
-        const currentId = this.activeId() ?? flat[0].node.id;
+        const target = event.target;
+        // Act on the row that has focus (a row, or its name button/input), which
+        // can differ from activeId when its button was reached with Tab.
+        const currentId = this.#rowIdOf(target) ?? this.activeId() ?? flat[0].node.id;
         const idx = flat.findIndex((f) => f.node.id === currentId);
         if (idx < 0)
             return;
         const current = flat[idx];
-        const target = event.target;
         const inInput = target.tagName === 'INPUT';
         switch (event.key) {
             case 'ArrowDown': {
@@ -3376,6 +3678,17 @@ class CollectionTree {
                 }
                 break;
             }
+            // Keyboard path for the row's "add child" button (aria-keyshortcuts).
+            case 'Insert':
+            case '+': {
+                if (inInput)
+                    return;
+                if (this.editable()) {
+                    event.preventDefault();
+                    this.onAddChild(current.node.id, event);
+                }
+                break;
+            }
         }
     }
     /**
@@ -3402,6 +3715,11 @@ class CollectionTree {
      */
     onFocusIn(event) {
         const target = event.target;
+        // Whatever in a row got focus (e.g. its name button via Tab), that row is
+        // now the active one.
+        const focusedRow = this.#rowIdOf(target);
+        if (focusedRow !== undefined && focusedRow !== this.activeId())
+            this.activeId.set(focusedRow);
         const isRow = target.getAttribute('role') === 'treeitem';
         if (!isRow && !target.classList.contains('name-input'))
             return;
@@ -3505,18 +3823,18 @@ class CollectionTree {
         return undefined;
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: CollectionTree, deps: [], target: i0.ɵɵFactoryTarget.Component });
-    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.2.7", type: CollectionTree, isStandalone: true, selector: "omm-collection-tree", inputs: { nodes: { classPropertyName: "nodes", publicName: "nodes", isSignal: true, isRequired: true, transformFunction: null }, editable: { classPropertyName: "editable", publicName: "editable", isSignal: true, isRequired: false, transformFunction: null }, selectedId: { classPropertyName: "selectedId", publicName: "selectedId", isSignal: true, isRequired: false, transformFunction: null }, labels: { classPropertyName: "labels", publicName: "labels", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { selectedId: "selectedIdChange", addRequest: "addRequest", renameRequest: "renameRequest", deleteRequest: "deleteRequest" }, host: { attributes: { "role": "tree" }, listeners: { "keydown": "onHostKeydown($event)", "pointerover": "onPointerOver($event)", "pointerleave": "hideHighlight()", "focusin": "onFocusIn($event)", "focusout": "onFocusOut($event)" } }, viewQueries: [{ propertyName: "rowEls", predicate: ["row"], descendants: true, isSignal: true }, { propertyName: "highlight", first: true, predicate: ["highlight"], descendants: true, isSignal: true }], ngImport: i0, template: "@let activeId_ = activeId() ?? flat()[0]?.node?.id;\r\n@let selectedId_ = selectedId();\r\n@let isEditable = editable();\r\n@let lbls = labels();\r\n\r\n<!-- Hover background shared by all rows: it stretches from row to row, like omm-list (see scss). -->\r\n<div #highlight class=\"tree-highlight\" [class.tree-highlight--visible]=\"highlightId() !== undefined\"\r\n    aria-hidden=\"true\"></div>\r\n<ul class=\"tree\" [class.tree--kb-highlight]=\"highlightByKeyboard() && highlightId() !== undefined\">\r\n    @for (item of flat(); track item.node.id) {\r\n    <li #row class=\"row\" role=\"treeitem\" [attr.data-id]=\"item.node.id\" [attr.aria-level]=\"item.depth + 1\"\r\n        [attr.aria-expanded]=\"item.hasChildren ? item.expanded : null\"\r\n        [attr.aria-selected]=\"!isEditable ? selectedId_ === item.node.id : null\"\r\n        [attr.tabindex]=\"item.node.id === activeId_ ? 0 : -1\" [style.--depth]=\"item.depth\"\r\n        (click)=\"onRowClick(item.node)\">\r\n\r\n        <span class=\"indent\"></span>\r\n\r\n        @if (item.hasChildren) {\r\n            <span class=\"twisty\">\r\n                <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"toggleExpanded(item.node.id, $event)\"\r\n                [attr.aria-label]=\"item.expanded ? 'Collapse' : 'Expand'\">\r\n                <lucide-icon [img]=\"item.expanded ? chevronDownIcon : chevronRightIcon\"></lucide-icon>\r\n            </button>\r\n        </span>\r\n        } @else {\r\n        <span class=\"twisty placeholder\"></span>\r\n        }\r\n\r\n        @if (isEditable) {\r\n        <input type=\"text\" class=\"name-input\" [value]=\"item.node.name\" (click)=\"onNameClick(item.node, $event)\"\r\n            (focus)=\"onNameInputFocus(item.node.id)\" (blur)=\"onNameInputCommit(item.node, $event)\"\r\n            (keydown)=\"onNameInputKeydown(item.node, $event)\" />\r\n        } @else {\r\n        <button type=\"button\" class=\"name-button\" (click)=\"onNameClick(item.node, $event)\">\r\n            {{ item.node.name }}\r\n        </button>\r\n        }\r\n\r\n        @if (isEditable) {\r\n        <span class=\"actions\">\r\n            <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"onAddChild(item.node.id, $event)\"\r\n                [attr.aria-label]=\"lbls.addChild ?? 'Add child'\">\r\n                <lucide-icon [img]=\"addIcon\"></lucide-icon>\r\n            </button>\r\n            <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"onDeleteClick(item.node)\"\r\n                [attr.aria-label]=\"lbls.delete ?? 'Delete'\">\r\n                <lucide-icon [img]=\"deleteIcon\"></lucide-icon>\r\n            </button>\r\n        </span>\r\n        }\r\n    </li>\r\n    }\r\n</ul>", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-left{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-right{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--tree-fade: var(--omm-spring-400-34);--tree-lead: var(--omm-spring-620-36);--tree-trail: var(--omm-spring-200-20);display:block;position:relative}@media(prefers-reduced-motion:reduce){:host{--tree-lead: .12s ease-out;--tree-trail: .12s ease-out}}.tree-highlight{--_top: max(0px, var(--hl-top));--_left: max(0px, var(--hl-left));position:absolute;top:var(--_top);left:var(--_left);height:max(0px,min(var(--hl-bottom),var(--hl-max-bottom, 1000000px)) - var(--_top));width:max(0px,min(var(--hl-right),var(--hl-max-right, 1000000px)) - var(--_left));border-radius:var(--omm-corner-xs);background-color:var(--omm-active-background);display:none;opacity:0;pointer-events:none;--t-top: var(--tree-trail);--t-bottom: var(--tree-lead);--t-left: var(--tree-trail);--t-right: var(--tree-lead);transition:opacity var(--tree-fade),display var(--tree-fade) allow-discrete,--hl-top var(--t-top),--hl-bottom var(--t-bottom),--hl-left var(--t-left),--hl-right var(--t-right)}.tree-highlight[data-dir-y=up]{--t-top: var(--tree-lead);--t-bottom: var(--tree-trail)}.tree-highlight[data-dir-x=left]{--t-left: var(--tree-lead);--t-right: var(--tree-trail)}.tree-highlight.tree-highlight--visible{display:block;opacity:1}@starting-style{.tree-highlight.tree-highlight--visible{opacity:0}}.tree-highlight.tree-highlight--instant{transition:opacity var(--tree-fade),display var(--tree-fade) allow-discrete}.tree{position:relative;list-style:none;margin:0;padding:var(--omm-spacing-s)}.tree:not(.tree--kb-highlight) .row:focus-visible{outline:1.5px solid color-mix(in srgb,var(--omm-accent) 55%,transparent);outline-offset:-1.5px}.row{display:flex;align-items:center;gap:var(--omm-spacing-xs);padding:var(--omm-spacing-xs) 0;border-radius:var(--omm-corner-xs);outline:0;cursor:default;transition:background-color .2s ease-in-out}.row[aria-selected=true]{background-color:var(--omm-selected-background);color:var(--omm-accent)}.indent{flex:0 0 auto;width:calc(var(--depth, 0) * 1rem)}.twisty{--twisty-padding: calc(var(--omm-spacing-xs));--twisty-icon-size: var(--omm-icon-size-md);--twisty-size: calc(var(--twisty-icon-size) + (var(--twisty-padding) * 2));flex:0 0 auto;width:var(--twisty-size);height:var(--twisty-size);display:inline-flex;align-items:center;justify-content:center}.twisty lucide-icon{--omm-icon-size: var(--omm-icon-size-md)}.twisty>button{padding:var(--twisty-padding)}.name-input{flex:1 1 auto;min-width:0;border:1px solid transparent;background:transparent;padding:.1rem .35rem;align-self:stretch;border-radius:var(--omm-input-corner);font:inherit;color:inherit}.name-input:hover:not(:focus){border-color:var(--omm-input-outline)}.name-input:focus,.name-input:focus-visible{border-color:var(--omm-text);background-color:var(--omm-input)}.name-button{flex:1 1 auto;text-align:left;background:transparent;border:0;padding:var(--omm-spacing-xs) var(--omm-spacing-s);color:inherit;font:inherit;cursor:pointer;border-radius:var(--omm-input-corner);min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row[aria-selected=true] .name-button{color:var(--omm-accent)}.actions{flex:0 0 auto;display:inline-flex;gap:.1rem;margin-left:auto;opacity:.3;transition:opacity .12s ease-in-out}.actions button.icon{color:var(--omm-text-muted)}.row:hover .actions,.row:focus-within .actions,.row.menu-open .actions{opacity:1}\n"], dependencies: [{ kind: "ngmodule", type: FormsModule }, { kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }], changeDetection: i0.ChangeDetectionStrategy.OnPush });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.2.7", type: CollectionTree, isStandalone: true, selector: "omm-collection-tree", inputs: { nodes: { classPropertyName: "nodes", publicName: "nodes", isSignal: true, isRequired: true, transformFunction: null }, editable: { classPropertyName: "editable", publicName: "editable", isSignal: true, isRequired: false, transformFunction: null }, selectedId: { classPropertyName: "selectedId", publicName: "selectedId", isSignal: true, isRequired: false, transformFunction: null }, labels: { classPropertyName: "labels", publicName: "labels", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { selectedId: "selectedIdChange", addRequest: "addRequest", renameRequest: "renameRequest", deleteRequest: "deleteRequest" }, host: { attributes: { "role": "tree" }, listeners: { "keydown": "onHostKeydown($event)", "pointerover": "onPointerOver($event)", "pointerleave": "hideHighlight()", "focusin": "onFocusIn($event)", "focusout": "onFocusOut($event)" } }, viewQueries: [{ propertyName: "rowEls", predicate: ["row"], descendants: true, isSignal: true }, { propertyName: "highlight", first: true, predicate: ["highlight"], descendants: true, isSignal: true }], ngImport: i0, template: "@let activeId_ = activeId() ?? flat()[0]?.node?.id;\r\n@let selectedId_ = selectedId();\r\n@let isEditable = editable();\r\n@let lbls = labels();\r\n\r\n<!-- Hover background shared by all rows: it stretches from row to row, like omm-list (see scss). -->\r\n<div #highlight class=\"tree-highlight\" [class.tree-highlight--visible]=\"highlightId() !== undefined\"\r\n    aria-hidden=\"true\"></div>\r\n<ul class=\"tree\" [class.tree--kb-highlight]=\"highlightByKeyboard() && highlightId() !== undefined\">\r\n    @for (item of flat(); track item.node.id) {\r\n    <li #row class=\"row\" role=\"treeitem\" [attr.data-id]=\"item.node.id\" [attr.aria-level]=\"item.depth + 1\"\r\n        [attr.aria-expanded]=\"item.hasChildren ? item.expanded : null\"\r\n        [attr.aria-selected]=\"!isEditable ? selectedId_ === item.node.id : null\"\r\n        [attr.tabindex]=\"item.node.id === activeId_ ? 0 : -1\" [style.--depth]=\"item.depth\"\r\n        [attr.aria-keyshortcuts]=\"isEditable ? 'Insert Delete F2' : null\"\r\n        (click)=\"onRowClick(item.node)\">\r\n\r\n        <span class=\"indent\"></span>\r\n\r\n        @if (item.hasChildren) {\r\n            <span class=\"twisty\">\r\n                <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"toggleExpanded(item.node.id, $event)\"\r\n                [attr.aria-label]=\"(item.expanded ? 'omm.ui.collection-tree.collapse' : 'omm.ui.collection-tree.expand') | translate\">\r\n                <lucide-icon [img]=\"item.expanded ? chevronDownIcon : chevronRightIcon\"></lucide-icon>\r\n            </button>\r\n        </span>\r\n        } @else {\r\n        <span class=\"twisty placeholder\"></span>\r\n        }\r\n\r\n        @if (isEditable) {\r\n        <input type=\"text\" class=\"name-input\" [value]=\"item.node.name\" (click)=\"onNameClick(item.node, $event)\"\r\n            (focus)=\"onNameInputFocus(item.node.id)\" (blur)=\"onNameInputCommit(item.node, $event)\"\r\n            (keydown)=\"onNameInputKeydown(item.node, $event)\" />\r\n        } @else {\r\n        <button type=\"button\" class=\"name-button\" (click)=\"onNameClick(item.node, $event)\">\r\n            {{ item.node.name }}\r\n        </button>\r\n        }\r\n\r\n        @if (isEditable) {\r\n        <span class=\"actions\">\r\n            <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"onAddChild(item.node.id, $event)\"\r\n                [attr.aria-label]=\"lbls.addChild ?? ('omm.ui.collection-tree.add-child' | translate)\">\r\n                <lucide-icon [img]=\"addIcon\"></lucide-icon>\r\n            </button>\r\n            <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"onDeleteClick(item.node)\"\r\n                [attr.aria-label]=\"lbls.delete ?? ('omm.ui.collection-tree.delete' | translate)\">\r\n                <lucide-icon [img]=\"deleteIcon\"></lucide-icon>\r\n            </button>\r\n        </span>\r\n        }\r\n    </li>\r\n    }\r\n</ul>", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-left{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-right{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--tree-fade: var(--omm-spring-400-34);--tree-lead: var(--omm-spring-620-36);--tree-trail: var(--omm-spring-200-20);display:block;position:relative}@media(prefers-reduced-motion:reduce){:host{--tree-lead: .12s ease-out;--tree-trail: .12s ease-out}}.tree-highlight{--_top: max(0px, var(--hl-top));--_left: max(0px, var(--hl-left));position:absolute;top:var(--_top);left:var(--_left);height:max(0px,min(var(--hl-bottom),var(--hl-max-bottom, 1000000px)) - var(--_top));width:max(0px,min(var(--hl-right),var(--hl-max-right, 1000000px)) - var(--_left));border-radius:var(--omm-corner-xs);background-color:var(--omm-active-background);display:none;opacity:0;pointer-events:none;--t-top: var(--tree-trail);--t-bottom: var(--tree-lead);--t-left: var(--tree-trail);--t-right: var(--tree-lead);transition:opacity var(--tree-fade),display var(--tree-fade) allow-discrete,--hl-top var(--t-top),--hl-bottom var(--t-bottom),--hl-left var(--t-left),--hl-right var(--t-right)}.tree-highlight[data-dir-y=up]{--t-top: var(--tree-lead);--t-bottom: var(--tree-trail)}.tree-highlight[data-dir-x=left]{--t-left: var(--tree-lead);--t-right: var(--tree-trail)}.tree-highlight.tree-highlight--visible{display:block;opacity:1}@starting-style{.tree-highlight.tree-highlight--visible{opacity:0}}.tree-highlight.tree-highlight--instant{transition:opacity var(--tree-fade),display var(--tree-fade) allow-discrete}.tree{position:relative;list-style:none;margin:0;padding:var(--omm-spacing-s)}.tree:not(.tree--kb-highlight) .row:focus-visible{outline:1.5px solid color-mix(in srgb,var(--omm-accent) 55%,transparent);outline-offset:-1.5px}.row{display:flex;align-items:center;gap:var(--omm-spacing-xs);padding:var(--omm-spacing-xs) 0;border-radius:var(--omm-corner-xs);outline:0;cursor:default;transition:background-color .2s ease-in-out}.row[aria-selected=true]{background-color:var(--omm-selected-background);color:var(--omm-accent)}.indent{flex:0 0 auto;width:calc(var(--depth, 0) * 1rem)}.twisty{--twisty-padding: calc(var(--omm-spacing-xs));--twisty-icon-size: var(--omm-icon-size-md);--twisty-size: calc(var(--twisty-icon-size) + (var(--twisty-padding) * 2));flex:0 0 auto;width:var(--twisty-size);height:var(--twisty-size);display:inline-flex;align-items:center;justify-content:center}.twisty lucide-icon{--omm-icon-size: var(--omm-icon-size-md)}.twisty>button{padding:var(--twisty-padding)}.name-input{flex:1 1 auto;min-width:0;border:1px solid transparent;background:transparent;padding:.1rem .35rem;align-self:stretch;border-radius:var(--omm-input-corner);font:inherit;color:inherit}.name-input:hover:not(:focus){border-color:var(--omm-input-outline)}.name-input:focus,.name-input:focus-visible{border-color:var(--omm-text);background-color:var(--omm-input)}.name-button{flex:1 1 auto;text-align:left;background:transparent;border:0;padding:var(--omm-spacing-xs) var(--omm-spacing-s);color:inherit;font:inherit;cursor:pointer;border-radius:var(--omm-input-corner);min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row[aria-selected=true] .name-button{color:var(--omm-accent)}.actions{flex:0 0 auto;display:inline-flex;gap:.1rem;margin-left:auto;opacity:.3;transition:opacity .12s ease-in-out}.actions button.icon{color:var(--omm-text-muted)}.row:hover .actions,.row:focus-within .actions,.row.menu-open .actions{opacity:1}\n"], dependencies: [{ kind: "ngmodule", type: FormsModule }, { kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }, { kind: "pipe", type: TranslatePipe, name: "translate" }], changeDetection: i0.ChangeDetectionStrategy.OnPush });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: CollectionTree, decorators: [{
             type: Component,
-            args: [{ selector: 'omm-collection-tree', imports: [FormsModule, LucideAngularModule], changeDetection: ChangeDetectionStrategy.OnPush, host: {
+            args: [{ selector: 'omm-collection-tree', imports: [FormsModule, LucideAngularModule, TranslatePipe], changeDetection: ChangeDetectionStrategy.OnPush, host: {
                         role: 'tree',
                         '(keydown)': 'onHostKeydown($event)',
                         '(pointerover)': 'onPointerOver($event)',
                         '(pointerleave)': 'hideHighlight()',
                         '(focusin)': 'onFocusIn($event)',
                         '(focusout)': 'onFocusOut($event)',
-                    }, template: "@let activeId_ = activeId() ?? flat()[0]?.node?.id;\r\n@let selectedId_ = selectedId();\r\n@let isEditable = editable();\r\n@let lbls = labels();\r\n\r\n<!-- Hover background shared by all rows: it stretches from row to row, like omm-list (see scss). -->\r\n<div #highlight class=\"tree-highlight\" [class.tree-highlight--visible]=\"highlightId() !== undefined\"\r\n    aria-hidden=\"true\"></div>\r\n<ul class=\"tree\" [class.tree--kb-highlight]=\"highlightByKeyboard() && highlightId() !== undefined\">\r\n    @for (item of flat(); track item.node.id) {\r\n    <li #row class=\"row\" role=\"treeitem\" [attr.data-id]=\"item.node.id\" [attr.aria-level]=\"item.depth + 1\"\r\n        [attr.aria-expanded]=\"item.hasChildren ? item.expanded : null\"\r\n        [attr.aria-selected]=\"!isEditable ? selectedId_ === item.node.id : null\"\r\n        [attr.tabindex]=\"item.node.id === activeId_ ? 0 : -1\" [style.--depth]=\"item.depth\"\r\n        (click)=\"onRowClick(item.node)\">\r\n\r\n        <span class=\"indent\"></span>\r\n\r\n        @if (item.hasChildren) {\r\n            <span class=\"twisty\">\r\n                <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"toggleExpanded(item.node.id, $event)\"\r\n                [attr.aria-label]=\"item.expanded ? 'Collapse' : 'Expand'\">\r\n                <lucide-icon [img]=\"item.expanded ? chevronDownIcon : chevronRightIcon\"></lucide-icon>\r\n            </button>\r\n        </span>\r\n        } @else {\r\n        <span class=\"twisty placeholder\"></span>\r\n        }\r\n\r\n        @if (isEditable) {\r\n        <input type=\"text\" class=\"name-input\" [value]=\"item.node.name\" (click)=\"onNameClick(item.node, $event)\"\r\n            (focus)=\"onNameInputFocus(item.node.id)\" (blur)=\"onNameInputCommit(item.node, $event)\"\r\n            (keydown)=\"onNameInputKeydown(item.node, $event)\" />\r\n        } @else {\r\n        <button type=\"button\" class=\"name-button\" (click)=\"onNameClick(item.node, $event)\">\r\n            {{ item.node.name }}\r\n        </button>\r\n        }\r\n\r\n        @if (isEditable) {\r\n        <span class=\"actions\">\r\n            <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"onAddChild(item.node.id, $event)\"\r\n                [attr.aria-label]=\"lbls.addChild ?? 'Add child'\">\r\n                <lucide-icon [img]=\"addIcon\"></lucide-icon>\r\n            </button>\r\n            <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"onDeleteClick(item.node)\"\r\n                [attr.aria-label]=\"lbls.delete ?? 'Delete'\">\r\n                <lucide-icon [img]=\"deleteIcon\"></lucide-icon>\r\n            </button>\r\n        </span>\r\n        }\r\n    </li>\r\n    }\r\n</ul>", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-left{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-right{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--tree-fade: var(--omm-spring-400-34);--tree-lead: var(--omm-spring-620-36);--tree-trail: var(--omm-spring-200-20);display:block;position:relative}@media(prefers-reduced-motion:reduce){:host{--tree-lead: .12s ease-out;--tree-trail: .12s ease-out}}.tree-highlight{--_top: max(0px, var(--hl-top));--_left: max(0px, var(--hl-left));position:absolute;top:var(--_top);left:var(--_left);height:max(0px,min(var(--hl-bottom),var(--hl-max-bottom, 1000000px)) - var(--_top));width:max(0px,min(var(--hl-right),var(--hl-max-right, 1000000px)) - var(--_left));border-radius:var(--omm-corner-xs);background-color:var(--omm-active-background);display:none;opacity:0;pointer-events:none;--t-top: var(--tree-trail);--t-bottom: var(--tree-lead);--t-left: var(--tree-trail);--t-right: var(--tree-lead);transition:opacity var(--tree-fade),display var(--tree-fade) allow-discrete,--hl-top var(--t-top),--hl-bottom var(--t-bottom),--hl-left var(--t-left),--hl-right var(--t-right)}.tree-highlight[data-dir-y=up]{--t-top: var(--tree-lead);--t-bottom: var(--tree-trail)}.tree-highlight[data-dir-x=left]{--t-left: var(--tree-lead);--t-right: var(--tree-trail)}.tree-highlight.tree-highlight--visible{display:block;opacity:1}@starting-style{.tree-highlight.tree-highlight--visible{opacity:0}}.tree-highlight.tree-highlight--instant{transition:opacity var(--tree-fade),display var(--tree-fade) allow-discrete}.tree{position:relative;list-style:none;margin:0;padding:var(--omm-spacing-s)}.tree:not(.tree--kb-highlight) .row:focus-visible{outline:1.5px solid color-mix(in srgb,var(--omm-accent) 55%,transparent);outline-offset:-1.5px}.row{display:flex;align-items:center;gap:var(--omm-spacing-xs);padding:var(--omm-spacing-xs) 0;border-radius:var(--omm-corner-xs);outline:0;cursor:default;transition:background-color .2s ease-in-out}.row[aria-selected=true]{background-color:var(--omm-selected-background);color:var(--omm-accent)}.indent{flex:0 0 auto;width:calc(var(--depth, 0) * 1rem)}.twisty{--twisty-padding: calc(var(--omm-spacing-xs));--twisty-icon-size: var(--omm-icon-size-md);--twisty-size: calc(var(--twisty-icon-size) + (var(--twisty-padding) * 2));flex:0 0 auto;width:var(--twisty-size);height:var(--twisty-size);display:inline-flex;align-items:center;justify-content:center}.twisty lucide-icon{--omm-icon-size: var(--omm-icon-size-md)}.twisty>button{padding:var(--twisty-padding)}.name-input{flex:1 1 auto;min-width:0;border:1px solid transparent;background:transparent;padding:.1rem .35rem;align-self:stretch;border-radius:var(--omm-input-corner);font:inherit;color:inherit}.name-input:hover:not(:focus){border-color:var(--omm-input-outline)}.name-input:focus,.name-input:focus-visible{border-color:var(--omm-text);background-color:var(--omm-input)}.name-button{flex:1 1 auto;text-align:left;background:transparent;border:0;padding:var(--omm-spacing-xs) var(--omm-spacing-s);color:inherit;font:inherit;cursor:pointer;border-radius:var(--omm-input-corner);min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row[aria-selected=true] .name-button{color:var(--omm-accent)}.actions{flex:0 0 auto;display:inline-flex;gap:.1rem;margin-left:auto;opacity:.3;transition:opacity .12s ease-in-out}.actions button.icon{color:var(--omm-text-muted)}.row:hover .actions,.row:focus-within .actions,.row.menu-open .actions{opacity:1}\n"] }]
+                    }, template: "@let activeId_ = activeId() ?? flat()[0]?.node?.id;\r\n@let selectedId_ = selectedId();\r\n@let isEditable = editable();\r\n@let lbls = labels();\r\n\r\n<!-- Hover background shared by all rows: it stretches from row to row, like omm-list (see scss). -->\r\n<div #highlight class=\"tree-highlight\" [class.tree-highlight--visible]=\"highlightId() !== undefined\"\r\n    aria-hidden=\"true\"></div>\r\n<ul class=\"tree\" [class.tree--kb-highlight]=\"highlightByKeyboard() && highlightId() !== undefined\">\r\n    @for (item of flat(); track item.node.id) {\r\n    <li #row class=\"row\" role=\"treeitem\" [attr.data-id]=\"item.node.id\" [attr.aria-level]=\"item.depth + 1\"\r\n        [attr.aria-expanded]=\"item.hasChildren ? item.expanded : null\"\r\n        [attr.aria-selected]=\"!isEditable ? selectedId_ === item.node.id : null\"\r\n        [attr.tabindex]=\"item.node.id === activeId_ ? 0 : -1\" [style.--depth]=\"item.depth\"\r\n        [attr.aria-keyshortcuts]=\"isEditable ? 'Insert Delete F2' : null\"\r\n        (click)=\"onRowClick(item.node)\">\r\n\r\n        <span class=\"indent\"></span>\r\n\r\n        @if (item.hasChildren) {\r\n            <span class=\"twisty\">\r\n                <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"toggleExpanded(item.node.id, $event)\"\r\n                [attr.aria-label]=\"(item.expanded ? 'omm.ui.collection-tree.collapse' : 'omm.ui.collection-tree.expand') | translate\">\r\n                <lucide-icon [img]=\"item.expanded ? chevronDownIcon : chevronRightIcon\"></lucide-icon>\r\n            </button>\r\n        </span>\r\n        } @else {\r\n        <span class=\"twisty placeholder\"></span>\r\n        }\r\n\r\n        @if (isEditable) {\r\n        <input type=\"text\" class=\"name-input\" [value]=\"item.node.name\" (click)=\"onNameClick(item.node, $event)\"\r\n            (focus)=\"onNameInputFocus(item.node.id)\" (blur)=\"onNameInputCommit(item.node, $event)\"\r\n            (keydown)=\"onNameInputKeydown(item.node, $event)\" />\r\n        } @else {\r\n        <button type=\"button\" class=\"name-button\" (click)=\"onNameClick(item.node, $event)\">\r\n            {{ item.node.name }}\r\n        </button>\r\n        }\r\n\r\n        @if (isEditable) {\r\n        <span class=\"actions\">\r\n            <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"onAddChild(item.node.id, $event)\"\r\n                [attr.aria-label]=\"lbls.addChild ?? ('omm.ui.collection-tree.add-child' | translate)\">\r\n                <lucide-icon [img]=\"addIcon\"></lucide-icon>\r\n            </button>\r\n            <button type=\"button\" class=\"icon\" tabindex=\"-1\" (click)=\"onDeleteClick(item.node)\"\r\n                [attr.aria-label]=\"lbls.delete ?? ('omm.ui.collection-tree.delete' | translate)\">\r\n                <lucide-icon [img]=\"deleteIcon\"></lucide-icon>\r\n            </button>\r\n        </span>\r\n        }\r\n    </li>\r\n    }\r\n</ul>", styles: ["@property --hl-top{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-bottom{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-left{syntax: \"<length>\"; inherits: false; initial-value: 0px;}@property --hl-right{syntax: \"<length>\"; inherits: false; initial-value: 0px;}:host{--tree-fade: var(--omm-spring-400-34);--tree-lead: var(--omm-spring-620-36);--tree-trail: var(--omm-spring-200-20);display:block;position:relative}@media(prefers-reduced-motion:reduce){:host{--tree-lead: .12s ease-out;--tree-trail: .12s ease-out}}.tree-highlight{--_top: max(0px, var(--hl-top));--_left: max(0px, var(--hl-left));position:absolute;top:var(--_top);left:var(--_left);height:max(0px,min(var(--hl-bottom),var(--hl-max-bottom, 1000000px)) - var(--_top));width:max(0px,min(var(--hl-right),var(--hl-max-right, 1000000px)) - var(--_left));border-radius:var(--omm-corner-xs);background-color:var(--omm-active-background);display:none;opacity:0;pointer-events:none;--t-top: var(--tree-trail);--t-bottom: var(--tree-lead);--t-left: var(--tree-trail);--t-right: var(--tree-lead);transition:opacity var(--tree-fade),display var(--tree-fade) allow-discrete,--hl-top var(--t-top),--hl-bottom var(--t-bottom),--hl-left var(--t-left),--hl-right var(--t-right)}.tree-highlight[data-dir-y=up]{--t-top: var(--tree-lead);--t-bottom: var(--tree-trail)}.tree-highlight[data-dir-x=left]{--t-left: var(--tree-lead);--t-right: var(--tree-trail)}.tree-highlight.tree-highlight--visible{display:block;opacity:1}@starting-style{.tree-highlight.tree-highlight--visible{opacity:0}}.tree-highlight.tree-highlight--instant{transition:opacity var(--tree-fade),display var(--tree-fade) allow-discrete}.tree{position:relative;list-style:none;margin:0;padding:var(--omm-spacing-s)}.tree:not(.tree--kb-highlight) .row:focus-visible{outline:1.5px solid color-mix(in srgb,var(--omm-accent) 55%,transparent);outline-offset:-1.5px}.row{display:flex;align-items:center;gap:var(--omm-spacing-xs);padding:var(--omm-spacing-xs) 0;border-radius:var(--omm-corner-xs);outline:0;cursor:default;transition:background-color .2s ease-in-out}.row[aria-selected=true]{background-color:var(--omm-selected-background);color:var(--omm-accent)}.indent{flex:0 0 auto;width:calc(var(--depth, 0) * 1rem)}.twisty{--twisty-padding: calc(var(--omm-spacing-xs));--twisty-icon-size: var(--omm-icon-size-md);--twisty-size: calc(var(--twisty-icon-size) + (var(--twisty-padding) * 2));flex:0 0 auto;width:var(--twisty-size);height:var(--twisty-size);display:inline-flex;align-items:center;justify-content:center}.twisty lucide-icon{--omm-icon-size: var(--omm-icon-size-md)}.twisty>button{padding:var(--twisty-padding)}.name-input{flex:1 1 auto;min-width:0;border:1px solid transparent;background:transparent;padding:.1rem .35rem;align-self:stretch;border-radius:var(--omm-input-corner);font:inherit;color:inherit}.name-input:hover:not(:focus){border-color:var(--omm-input-outline)}.name-input:focus,.name-input:focus-visible{border-color:var(--omm-text);background-color:var(--omm-input)}.name-button{flex:1 1 auto;text-align:left;background:transparent;border:0;padding:var(--omm-spacing-xs) var(--omm-spacing-s);color:inherit;font:inherit;cursor:pointer;border-radius:var(--omm-input-corner);min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row[aria-selected=true] .name-button{color:var(--omm-accent)}.actions{flex:0 0 auto;display:inline-flex;gap:.1rem;margin-left:auto;opacity:.3;transition:opacity .12s ease-in-out}.actions button.icon{color:var(--omm-text-muted)}.row:hover .actions,.row:focus-within .actions,.row.menu-open .actions{opacity:1}\n"] }]
         }], propDecorators: { nodes: [{ type: i0.Input, args: [{ isSignal: true, alias: "nodes", required: true }] }], editable: [{ type: i0.Input, args: [{ isSignal: true, alias: "editable", required: false }] }], selectedId: [{ type: i0.Input, args: [{ isSignal: true, alias: "selectedId", required: false }] }, { type: i0.Output, args: ["selectedIdChange"] }], labels: [{ type: i0.Input, args: [{ isSignal: true, alias: "labels", required: false }] }], addRequest: [{ type: i0.Output, args: ["addRequest"] }], renameRequest: [{ type: i0.Output, args: ["renameRequest"] }], deleteRequest: [{ type: i0.Output, args: ["deleteRequest"] }], rowEls: [{ type: i0.ViewChildren, args: ['row', { isSignal: true }] }], highlight: [{ type: i0.ViewChild, args: ['highlight', { isSignal: true }] }] } });
 
 class TagsInput {
