@@ -1,11 +1,11 @@
 import * as i0 from '@angular/core';
-import { input, output, Component, Injectable, inject, ElementRef, Renderer2, DestroyRef, effect, Directive, signal, computed, isSignal, viewChild, untracked, ViewEncapsulation, booleanAttribute, ChangeDetectionStrategy, model, forwardRef, afterNextRender, LOCALE_ID, ChangeDetectorRef, HostListener, contentChildren, viewChildren, afterRenderEffect, contentChild } from '@angular/core';
+import { input, output, Component, Injectable, inject, ElementRef, Renderer2, DestroyRef, effect, Directive, signal, computed, isSignal, viewChild, untracked, ViewEncapsulation, booleanAttribute, ChangeDetectionStrategy, model, forwardRef, LOCALE_ID, afterNextRender, ChangeDetectorRef, HostListener, contentChildren, viewChildren, afterRenderEffect, contentChild } from '@angular/core';
 import * as i1 from 'lucide-angular';
 import { LucideAngularModule, Check, Minus, DeleteIcon, ChevronsRightIcon, ChevronRightIcon, ChevronsLeftIcon, ChevronLeftIcon, Calendar1Icon, MonitorUp, ChevronDown, PlusIcon, Trash2Icon, ChevronDownIcon, XIcon, SunIcon, MoonIcon, MonitorIcon } from 'lucide-angular';
-import { NgTemplateOutlet, CurrencyPipe } from '@angular/common';
-import { NG_VALUE_ACCESSOR, NG_VALIDATORS, FormsModule, NgControl } from '@angular/forms';
+import { NgTemplateOutlet } from '@angular/common';
+import { NG_VALUE_ACCESSOR, NG_VALIDATORS, FormsModule } from '@angular/forms';
 import * as i1$1 from '@ngx-translate/core';
-import { TranslateModule, TranslateService, _, TranslatePipe } from '@ngx-translate/core';
+import { TranslateService, TranslatePipe, TranslateModule, _ } from '@ngx-translate/core';
 import { FocusKeyManager } from '@angular/cdk/a11y';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Combobox, ComboboxInput, ComboboxPopupContainer } from '@angular/aria/combobox';
@@ -822,44 +822,258 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                     ], template: "<label class=\"omm-checkbox\" [class.disabled]=\"disabled()\">\r\n    <span class=\"control\">\r\n        <input #input type=\"checkbox\" [checked]=\"checked()\" [disabled]=\"disabled()\"\r\n            [required]=\"required()\" [attr.aria-label]=\"ariaLabel() || null\"\r\n            (change)=\"onToggle($event)\" (blur)=\"onBlur()\" />\r\n        <lucide-icon class=\"mark\" [img]=\"indeterminate() ? indeterminateIcon : checkIcon\" data-size=\"sm\"\r\n            [strokeWidth]=\"3\" aria-hidden=\"true\"></lucide-icon>\r\n    </span>\r\n    <span class=\"label\"><ng-content></ng-content></span>\r\n</label>\r\n", styles: [":host{display:inline-flex}.omm-checkbox{display:inline-flex;flex-flow:row;align-items:center;gap:var(--omm-spacing);cursor:pointer;color:var(--omm-text);line-height:1.3}.omm-checkbox.disabled{cursor:not-allowed;opacity:.5}.omm-checkbox .control{position:relative;flex:0 0 auto;display:inline-flex;width:1.25em;height:1.25em}.omm-checkbox input{appearance:none;-webkit-appearance:none;margin:0;width:100%;height:100%;border:2px solid var(--omm-text);border-radius:var(--omm-corner-xs);background:var(--omm-surface);cursor:inherit;transition:background-color .12s ease,border-color .12s ease}.omm-checkbox input:checked,.omm-checkbox input:indeterminate{background:var(--omm-surface-inverted);color:var(--omm-on-surface-inverted)}.omm-checkbox input:focus-visible{outline:2px solid var(--omm-accent);outline-offset:2px}.omm-checkbox .mark{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--omm-on-accent);pointer-events:none;opacity:0}.omm-checkbox input:checked~.mark,.omm-checkbox input:indeterminate~.mark{opacity:1}.omm-checkbox .label:empty{display:none}\n"] }]
         }], ctorParameters: () => [], propDecorators: { checked: [{ type: i0.Input, args: [{ isSignal: true, alias: "checked", required: false }] }, { type: i0.Output, args: ["checkedChange"] }], disabled: [{ type: i0.Input, args: [{ isSignal: true, alias: "disabled", required: false }] }, { type: i0.Output, args: ["disabledChange"] }], indeterminate: [{ type: i0.Input, args: [{ isSignal: true, alias: "indeterminate", required: false }] }], required: [{ type: i0.Input, args: [{ isSignal: true, alias: "required", required: false }] }], ariaLabel: [{ type: i0.Input, args: [{ isSignal: true, alias: "ariaLabel", required: false }] }], inputRef: [{ type: i0.ViewChild, args: ['input', { isSignal: true }] }] } });
 
+/** Angular's LOCALE_ID when the app never set one. */
+const ANGULAR_DEFAULT_LOCALE = 'en-US';
+function isValidLocale(tag) {
+    if (!tag)
+        return false;
+    try {
+        return Intl.getCanonicalLocales(tag).length > 0;
+    }
+    catch {
+        return false;
+    }
+}
+function browserLocale() {
+    return typeof navigator !== 'undefined' && isValidLocale(navigator.language)
+        ? navigator.language
+        : undefined;
+}
+/**
+ * Picks the locale omm-ui components format and parse with, in this order:
+ *
+ * 1. `explicit` (a component's `locale` input),
+ * 2. the ngx-translate language. A bare language (`de`) takes the browser's region
+ *    when the browser speaks the same language (`de` + `de-AT` → `de-AT`),
+ * 3. Angular's `LOCALE_ID`, unless it is the untouched default `en-US`,
+ * 4. `navigator.language`,
+ * 5. `en-US`.
+ */
+function resolveUiLocale(sources) {
+    const { explicit, translateLang, localeId, navigatorLang } = sources;
+    if (isValidLocale(explicit))
+        return explicit;
+    if (isValidLocale(translateLang)) {
+        if (!translateLang.includes('-') && isValidLocale(navigatorLang)) {
+            const nav = new Intl.Locale(navigatorLang);
+            if (nav.language === new Intl.Locale(translateLang).language)
+                return navigatorLang;
+        }
+        return translateLang;
+    }
+    if (isValidLocale(localeId) && localeId !== ANGULAR_DEFAULT_LOCALE)
+        return localeId;
+    if (isValidLocale(navigatorLang))
+        return navigatorLang;
+    return isValidLocale(localeId) ? localeId : ANGULAR_DEFAULT_LOCALE;
+}
+/**
+ * The app-wide UI locale (see {@link resolveUiLocale}). Follows ngx-translate's
+ * `onLangChange`; works without a `TranslateService` too.
+ */
+class UiLocale {
+    #translate = inject(TranslateService, { optional: true });
+    #localeId = inject(LOCALE_ID);
+    #lang = signal(this.#translate?.getCurrentLang() || null, ...(ngDevMode ? [{ debugName: "#lang" }] : /* istanbul ignore next */ []));
+    /** The resolved locale, without a component override. */
+    current = computed(() => resolveUiLocale({
+        translateLang: this.#lang(),
+        localeId: this.#localeId,
+        navigatorLang: browserLocale(),
+    }), ...(ngDevMode ? [{ debugName: "current" }] : /* istanbul ignore next */ []));
+    constructor() {
+        const sub = this.#translate?.onLangChange.subscribe((e) => this.#lang.set(e.lang || null));
+        inject(DestroyRef).onDestroy(() => sub?.unsubscribe());
+    }
+    /** `explicit` if it is a valid locale tag, else {@link current}. */
+    resolve(explicit) {
+        return isValidLocale(explicit) ? explicit : this.current();
+    }
+    static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: UiLocale, deps: [], target: i0.ɵɵFactoryTarget.Injectable });
+    static ɵprov = i0.ɵɵngDeclareInjectable({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: UiLocale, providedIn: 'root' });
+}
+i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: UiLocale, decorators: [{
+            type: Injectable,
+            args: [{ providedIn: 'root' }]
+        }], ctorParameters: () => [] });
+/** A signal of the locale a component should use, given its own `locale` input. */
+function injectUiLocale(explicit) {
+    const ui = inject(UiLocale);
+    return computed(() => ui.resolve(explicit()));
+}
+// ── Amounts ───────────────────────────────────────────────────────────────────
+function separators(locale) {
+    const parts = new Intl.NumberFormat(locale).formatToParts(1234567.8);
+    return {
+        decimal: parts.find((p) => p.type === 'decimal')?.value ?? '.',
+        group: parts.find((p) => p.type === 'group')?.value ?? ',',
+    };
+}
+/** Fraction digits a currency uses (EUR 2, JPY 0). Falls back to 2. */
+function currencyFractionDigits(currency, locale = 'en-US') {
+    try {
+        return (new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions()
+            .maximumFractionDigits ?? 2);
+    }
+    catch {
+        return 2;
+    }
+}
+/** Formats an amount as a plain localized number with the given fraction digits. */
+function formatAmount(value, locale, fractionDigits = 2, useGrouping = true) {
+    return new Intl.NumberFormat(locale, {
+        style: 'decimal',
+        useGrouping,
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
+    }).format(value);
+}
+const SPACES = /[\s    ]/g;
+const MINUS = /[−‒–﹣－]/g;
+const APOSTROPHES = ["'", '’'];
+function escapeRegex(s) {
+    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+/** Digits only, or digits grouped in threes by exactly one of `groupChars`. */
+function parseIntegerPart(s, groupChars) {
+    if (s === '')
+        return '0';
+    if (/^\d+$/.test(s))
+        return s;
+    const used = new Set([...s].filter((c) => !/\d/.test(c)));
+    if (used.size !== 1)
+        return null;
+    const sep = [...used][0];
+    if (!groupChars.includes(sep))
+        return null;
+    const grouped = new RegExp(`^\\d{1,3}(?:${escapeRegex(sep)}\\d{3})+$`);
+    return grouped.test(s) ? s.split(sep).join('') : null;
+}
+function roundTo(value, digits) {
+    const sign = value < 0 ? -1 : 1;
+    const rounded = Number(Math.round(Number(`${Math.abs(value)}e${digits}`)) + `e-${digits}`);
+    return rounded === 0 ? 0 : sign * rounded;
+}
+/**
+ * Parses a typed amount. Tolerant of the "other" decimal separator:
+ *
+ * - if the input contains the locale's decimal separator, that is the decimal;
+ * - else a single `.` or `,` followed by 1–2 digits at the end is the decimal
+ *   (`12.50` in German is 12.5, `12,50` in English is 12.5);
+ * - otherwise separators count as grouping only in groups of three (`1.234` in
+ *   German is 1234); anything else is rejected.
+ *
+ * Accepts a leading or trailing `-` (also U+2212), currency symbols and spaces
+ * (including NBSP and narrow NBSP). Rounds to `fractionDigits`. Returns `null`
+ * for empty or unparseable input.
+ */
+function parseAmount(raw, options) {
+    if (raw == null)
+        return null;
+    const { locale, fractionDigits = 2, currency } = options;
+    let s = String(raw).replace(MINUS, '-');
+    if (currency) {
+        for (const display of ['symbol', 'narrowSymbol', 'code']) {
+            try {
+                const sym = new Intl.NumberFormat(locale, { style: 'currency', currency, currencyDisplay: display })
+                    .formatToParts(0)
+                    .find((p) => p.type === 'currency')?.value;
+                if (sym && /\D/.test(sym))
+                    s = s.split(sym).join('');
+            }
+            catch {
+                // unknown currency code
+            }
+        }
+    }
+    s = s.replace(/\p{Sc}/gu, '').replace(SPACES, '');
+    if (!s)
+        return null;
+    let negative = false;
+    if (s.startsWith('-')) {
+        negative = true;
+        s = s.slice(1);
+    }
+    else if (s.endsWith('-')) {
+        negative = true;
+        s = s.slice(0, -1);
+    }
+    if (!/^[\d.,'’]*\d[\d.,'’]*$/.test(s))
+        return null;
+    const { decimal, group } = separators(locale);
+    const other = decimal === ',' ? '.' : ',';
+    let decimalChar = null;
+    if (s.includes(decimal)) {
+        decimalChar = decimal;
+    }
+    else if (s.split(other).length === 2 && new RegExp(`${escapeRegex(other)}\\d{1,2}$`).test(s)) {
+        decimalChar = other;
+    }
+    let intPart = s;
+    let fracPart = '';
+    if (decimalChar) {
+        const idx = s.indexOf(decimalChar);
+        if (s.indexOf(decimalChar, idx + 1) !== -1)
+            return null;
+        intPart = s.slice(0, idx);
+        fracPart = s.slice(idx + 1);
+        if (!/^\d*$/.test(fracPart))
+            return null;
+    }
+    const groupChars = [group, '.', ',', ...APOSTROPHES].filter((c) => c !== decimalChar);
+    const digits = parseIntegerPart(intPart, groupChars);
+    if (digits === null)
+        return null;
+    const n = Number(`${digits}.${fracPart || '0'}`);
+    if (!Number.isFinite(n))
+        return null;
+    return roundTo(negative ? -n : n, fractionDigits);
+}
+
 let nextId$2 = 0;
 class CurrencyInput {
-    locale = typeof navigator !== 'undefined' ? navigator.language : 'de-DE';
     currency = input('EUR', ...(ngDevMode ? [{ debugName: "currency" }] : /* istanbul ignore next */ []));
+    /** BCP 47 locale for display and parsing. Defaults to the app's UI locale. */
+    locale = input(null, ...(ngDevMode ? [{ debugName: "locale" }] : /* istanbul ignore next */ []));
+    resolvedLocale = injectUiLocale(this.locale);
     value = signal(null, ...(ngDevMode ? [{ debugName: "value" }] : /* istanbul ignore next */ []));
     displayValue = signal('', ...(ngDevMode ? [{ debugName: "displayValue" }] : /* istanbul ignore next */ []));
     disabled = signal(false, ...(ngDevMode ? [{ debugName: "disabled" }] : /* istanbul ignore next */ []));
     focused = signal(false, ...(ngDevMode ? [{ debugName: "focused" }] : /* istanbul ignore next */ []));
     uid = nextId$2++;
-    inputId = `app-currency-input-${this.uid}`;
-    descriptionId = `app-currency-desc-${this.uid}`;
-    currencySymbol = computed(() => {
-        const parts = new Intl.NumberFormat(this.locale, {
-            style: 'currency',
-            currency: this.currency(),
-        }).formatToParts(0);
-        return parts.find((p) => p.type === 'currency')?.value ?? this.currency();
-    }, ...(ngDevMode ? [{ debugName: "currencySymbol" }] : /* istanbul ignore next */ []));
-    ariaDescription = computed(() => {
+    inputId = `omm-currency-input-${this.uid}`;
+    descriptionId = `omm-currency-desc-${this.uid}`;
+    fractionDigits = computed(() => currencyFractionDigits(this.currency(), this.resolvedLocale()), ...(ngDevMode ? [{ debugName: "fractionDigits" }] : /* istanbul ignore next */ []));
+    /** Localized currency name for the input's description ("Euro"), or the ISO code. */
+    currencyName = computed(() => {
         const code = this.currency();
         try {
-            const names = new Intl.DisplayNames([this.locale], { type: 'currency' });
-            const name = names.of(code);
-            if (name)
-                return `Enter amount in ${name}`;
+            return new Intl.DisplayNames([this.resolvedLocale()], { type: 'currency' }).of(code) ?? code;
         }
         catch {
-            // Intl.DisplayNames not supported
+            return code;
         }
-        return `Enter amount in ${code}`;
-    }, ...(ngDevMode ? [{ debugName: "ariaDescription" }] : /* istanbul ignore next */ []));
+    }, ...(ngDevMode ? [{ debugName: "currencyName" }] : /* istanbul ignore next */ []));
     onChange = () => { };
     onTouched = () => { };
+    constructor() {
+        // Re-format when the locale or currency changes (e.g. ngx-translate `use()`).
+        effect(() => {
+            this.resolvedLocale();
+            this.fractionDigits();
+            untracked(() => {
+                const val = this.value();
+                if (!this.focused() && val !== null)
+                    this.displayValue.set(this.formatNumber(val));
+            });
+        });
+    }
     // ControlValueAccessor
     writeValue(value) {
-        this.value.set(value);
+        const n = typeof value === 'number' && Number.isFinite(value) ? value : null;
+        this.value.set(n);
         if (!this.focused()) {
-            this.displayValue.set(value !== null ? this.formatNumber(value) : '');
+            this.displayValue.set(n !== null ? this.formatNumber(n) : '');
         }
     }
     registerOnChange(fn) {
@@ -884,19 +1098,17 @@ class CurrencyInput {
         this.focused.set(true);
         const val = this.value();
         if (val !== null) {
-            const decimalPlaces = this.getDecimalPlaces();
-            this.displayValue.set(new Intl.NumberFormat(this.locale, {
-                style: 'decimal',
-                useGrouping: false,
-                minimumFractionDigits: decimalPlaces,
-                maximumFractionDigits: decimalPlaces,
-            }).format(val));
+            this.displayValue.set(formatAmount(val, this.resolvedLocale(), this.fractionDigits(), false));
         }
     }
     onInput(event) {
         const raw = event.target.value;
         this.displayValue.set(raw);
-        const parsed = this.parseInput(raw);
+        const parsed = parseAmount(raw, {
+            locale: this.resolvedLocale(),
+            fractionDigits: this.fractionDigits(),
+            currency: this.currency(),
+        });
         this.value.set(parsed);
         this.onChange(parsed);
     }
@@ -908,43 +1120,11 @@ class CurrencyInput {
             this.displayValue.set(this.formatNumber(val));
         }
     }
-    // Formatting
     formatNumber(value) {
-        const decimalPlaces = this.getDecimalPlaces();
-        return new Intl.NumberFormat(this.locale, {
-            style: 'decimal',
-            useGrouping: true,
-            minimumFractionDigits: decimalPlaces,
-            maximumFractionDigits: decimalPlaces,
-        }).format(value);
-    }
-    getDecimalPlaces() {
-        return (new Intl.NumberFormat(this.locale, {
-            style: 'currency',
-            currency: this.currency(),
-        }).resolvedOptions().minimumFractionDigits ?? 2);
-    }
-    // Parsing
-    parseInput(raw) {
-        if (!raw.trim())
-            return null;
-        const parts = new Intl.NumberFormat(this.locale).formatToParts(1234567.89);
-        const decimal = parts.find((p) => p.type === 'decimal')?.value ?? '.';
-        const group = parts.find((p) => p.type === 'group')?.value ?? ',';
-        // Escape special regex characters in separators
-        const groupEscaped = group.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const decimalEscaped = decimal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        let cleaned = raw.replace(new RegExp(groupEscaped, 'g'), '');
-        if (decimal !== '.') {
-            cleaned = cleaned.replace(new RegExp(decimalEscaped), '.');
-        }
-        // Strip non-numeric characters (currency symbols, spaces, etc.)
-        cleaned = cleaned.replace(/[^0-9.\-]/g, '');
-        const n = parseFloat(cleaned);
-        return isNaN(n) ? null : n;
+        return formatAmount(value, this.resolvedLocale(), this.fractionDigits());
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: CurrencyInput, deps: [], target: i0.ɵɵFactoryTarget.Component });
-    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.1.0", version: "21.2.7", type: CurrencyInput, isStandalone: true, selector: "omm-currency-input", inputs: { currency: { classPropertyName: "currency", publicName: "currency", isSignal: true, isRequired: false, transformFunction: null } }, host: { properties: { "attr.data-symbol": "currency()" } }, providers: [
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.1.0", version: "21.2.7", type: CurrencyInput, isStandalone: true, selector: "omm-currency-input", inputs: { currency: { classPropertyName: "currency", publicName: "currency", isSignal: true, isRequired: false, transformFunction: null }, locale: { classPropertyName: "locale", publicName: "locale", isSignal: true, isRequired: false, transformFunction: null } }, host: { properties: { "attr.data-symbol": "currency()" } }, providers: [
             {
                 provide: NG_VALUE_ACCESSOR,
                 useExisting: forwardRef(() => CurrencyInput),
@@ -955,11 +1135,11 @@ class CurrencyInput {
                 useExisting: forwardRef(() => CurrencyInput),
                 multi: true,
             },
-        ], ngImport: i0, template: "<input type=\"text\" inputmode=\"decimal\"\r\n    [value]=\"displayValue()\" [disabled]=\"disabled()\" (focus)=\"onFocus()\"\r\n    (input)=\"onInput($event)\" (blur)=\"onBlur()\" />", styles: [":host{display:flex;align-items:center;gap:var(--omm-spacing-s)}:host input{flex:1}:host:before{content:attr(data-symbol)}\n"] });
+        ], ngImport: i0, template: "<input type=\"text\" inputmode=\"decimal\" [id]=\"inputId\"\n    [attr.aria-describedby]=\"descriptionId\"\n    [value]=\"displayValue()\" [disabled]=\"disabled()\" (focus)=\"onFocus()\"\n    (input)=\"onInput($event)\" (blur)=\"onBlur()\" />\n<span hidden [id]=\"descriptionId\">{{ 'omm.ui.currency-input.description' | translate: { currency: currencyName() } }}</span>\n", styles: [":host{display:flex;align-items:center;gap:var(--omm-spacing-s)}:host input{flex:1}:host:before{content:attr(data-symbol)}\n"], dependencies: [{ kind: "pipe", type: TranslatePipe, name: "translate" }] });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: CurrencyInput, decorators: [{
             type: Component,
-            args: [{ selector: 'omm-currency-input', standalone: true, providers: [
+            args: [{ selector: 'omm-currency-input', standalone: true, imports: [TranslatePipe], providers: [
                         {
                             provide: NG_VALUE_ACCESSOR,
                             useExisting: forwardRef(() => CurrencyInput),
@@ -972,8 +1152,8 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                         },
                     ], host: {
                         '[attr.data-symbol]': 'currency()',
-                    }, template: "<input type=\"text\" inputmode=\"decimal\"\r\n    [value]=\"displayValue()\" [disabled]=\"disabled()\" (focus)=\"onFocus()\"\r\n    (input)=\"onInput($event)\" (blur)=\"onBlur()\" />", styles: [":host{display:flex;align-items:center;gap:var(--omm-spacing-s)}:host input{flex:1}:host:before{content:attr(data-symbol)}\n"] }]
-        }], propDecorators: { currency: [{ type: i0.Input, args: [{ isSignal: true, alias: "currency", required: false }] }] } });
+                    }, template: "<input type=\"text\" inputmode=\"decimal\" [id]=\"inputId\"\n    [attr.aria-describedby]=\"descriptionId\"\n    [value]=\"displayValue()\" [disabled]=\"disabled()\" (focus)=\"onFocus()\"\n    (input)=\"onInput($event)\" (blur)=\"onBlur()\" />\n<span hidden [id]=\"descriptionId\">{{ 'omm.ui.currency-input.description' | translate: { currency: currencyName() } }}</span>\n", styles: [":host{display:flex;align-items:center;gap:var(--omm-spacing-s)}:host input{flex:1}:host:before{content:attr(data-symbol)}\n"] }]
+        }], ctorParameters: () => [], propDecorators: { currency: [{ type: i0.Input, args: [{ isSignal: true, alias: "currency", required: false }] }], locale: [{ type: i0.Input, args: [{ isSignal: true, alias: "locale", required: false }] }] } });
 
 /**
  * On-screen numeric PIN entry: a masked dot display over an underline plus a
@@ -1096,27 +1276,134 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                     }, template: "<div class=\"pin-display\" [class.verifying]=\"verifying()\" aria-hidden=\"true\">\r\n  @for (i of slots(); track i) {\r\n  <span class=\"pin-dot\" [class.filled]=\"i < value().length\" [style.--i]=\"i\"></span>\r\n  }\r\n</div>\r\n\r\n<div class=\"pin-keys\">\r\n  @for (k of keys; track k) {\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press(k)\" [disabled]=\"disabled()\" [attr.aria-label]=\"k\">\r\n    {{ k }}\r\n  </button>\r\n  }\r\n  <span class=\"pin-key-spacer\" aria-hidden=\"true\"></span>\r\n  <button type=\"button\" class=\"pin-key\" (click)=\"press('0')\" [disabled]=\"disabled()\" aria-label=\"0\">\r\n    0\r\n  </button>\r\n  <button type=\"button\" class=\"pin-key pin-backspace\" (click)=\"backspace()\" [disabled]=\"disabled()\" aria-label=\"Delete\">\r\n    <lucide-icon [img]=\"resetIcon\" data-size=\"xl\" />\r\n  </button>\r\n</div>", styles: [":host{display:flex;flex-direction:column;gap:var(--omm-spacing-xl);outline:none}.pin-display{display:flex;align-items:center;justify-content:space-around;padding-inline:var(--omm-spacing);min-height:1.25rem}.pin-dot{width:1rem;height:1rem;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 35%,transparent);background:transparent;transition:background-color .12s ease,border-color .12s ease}.pin-dot.filled{background:var(--omm-accent, currentColor);border-color:var(--omm-accent, currentColor);animation:pin-dot-fill .15s ease-out}@keyframes pin-dot-fill{0%{transform:scale(.55)}to{transform:scale(1)}}.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify{0%,to{transform:scale(1);opacity:1}40%{transform:scale(.25);opacity:.65}}@media(prefers-reduced-motion:reduce){.pin-display.verifying .pin-dot.filled{animation:pin-dot-verify-reduced .9s ease-in-out infinite;animation-delay:calc(var(--i, 0) * .12s)}@keyframes pin-dot-verify-reduced{0%,to{opacity:1}50%{opacity:.6}}}.pin-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--omm-spacing)}.pin-key{display:flex;align-items:center;-webkit-user-select:none;user-select:none;justify-content:center;line-height:1;font-size:var(--h2);background:none;border:none;border-radius:999px;padding:var(--omm-spacing) calc(var(--omm-spacing) * 1.5);cursor:pointer;transition:background-color .12s ease}.pin-key:hover:not(:disabled){background:color-mix(in srgb,currentColor 10%,transparent)}.pin-key:active:not(:disabled){background:color-mix(in srgb,currentColor 18%,transparent)}.pin-key:disabled{opacity:.4;cursor:default}.pin-key-spacer{pointer-events:none}.pin-backspace{color:var(--omm-text-muted)}\n"] }]
         }], ctorParameters: () => [], propDecorators: { length: [{ type: i0.Input, args: [{ isSignal: true, alias: "length", required: false }] }], ariaLabel: [{ type: i0.Input, args: [{ isSignal: true, alias: "ariaLabel", required: false }] }], autofocus: [{ type: i0.Input, args: [{ isSignal: true, alias: "autofocus", required: false }] }], verifying: [{ type: i0.Input, args: [{ isSignal: true, alias: "verifying", required: false }] }], filled: [{ type: i0.Output, args: ["filled"] }], submitted: [{ type: i0.Output, args: ["submitted"] }] } });
 
+/** Pure, locale-aware date helpers behind `DatepickerService`. */
+const INPUT_FORMAT = {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+};
+/** Reference date with distinct day, month and year (25 Dec 2033). */
+const REFERENCE = new Date(2033, 11, 25);
+/** Formats a date for the text input, always with a 4-digit year ("03.04.2026", "04/03/2026"). */
+function formatDateForInput(date, locale) {
+    return new Intl.DateTimeFormat(locale, INPUT_FORMAT).format(date);
+}
+/** Order of day, month and year in the locale's numeric date format. */
+function dateOrder(locale) {
+    return new Intl.DateTimeFormat(locale, INPUT_FORMAT)
+        .formatToParts(REFERENCE)
+        .map((p) => p.type)
+        .filter((t) => t === 'day' || t === 'month' || t === 'year');
+}
+/** Placeholder in the locale's order, e.g. "DD.MM.YYYY" or "MM/DD/YYYY". */
+function dateFormatPlaceholder(locale) {
+    const tokens = { day: 'DD', month: 'MM', year: 'YYYY' };
+    return new Intl.DateTimeFormat(locale, INPUT_FORMAT)
+        .formatToParts(REFERENCE)
+        .map((p) => tokens[p.type] ?? p.value)
+        .join('');
+}
+/**
+ * Expands a 2-digit year into the window [today − 80, today + 20] years.
+ * In 2026: "30" → 2030, "46" → 2046, "47" → 1947, "85" → 1985.
+ */
+function expandTwoDigitYear(yy, today = new Date()) {
+    const current = today.getFullYear();
+    let year = Math.floor(current / 100) * 100 + yy;
+    if (year > current + 20)
+        year -= 100;
+    else if (year < current - 80)
+        year += 100;
+    return year;
+}
+/** Local midnight for y/m/d, or null when the day does not exist (31 Feb). */
+function localDate(year, month, day) {
+    if (month < 1 || month > 12 || day < 1 || day > 31)
+        return null;
+    const d = new Date(2000, month - 1, day);
+    d.setFullYear(year);
+    if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day)
+        return null;
+    return d;
+}
+const ISO_DATE = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
+/**
+ * Parses typed input. Accepts ISO `yyyy-mm-dd` (as a local date) and the locale's
+ * own numeric order with any separators ("3.4.2026" in German is 3 April).
+ * Requires exactly three numbers; 2-digit years use {@link expandTwoDigitYear}.
+ */
+function parseDateInput(raw, locale, today = new Date()) {
+    const s = raw.trim();
+    if (!s)
+        return null;
+    const iso = ISO_DATE.exec(s);
+    if (iso)
+        return localDate(+iso[1], +iso[2], +iso[3]);
+    if (/\p{L}/u.test(s))
+        return null;
+    const numbers = s.match(/\d+/g);
+    if (!numbers || numbers.length !== 3)
+        return null;
+    const order = dateOrder(locale);
+    if (order.length !== 3)
+        return null;
+    const value = (part) => numbers[order.indexOf(part)];
+    const yearText = value('year');
+    let year;
+    if (yearText.length <= 2)
+        year = expandTwoDigitYear(+yearText, today);
+    else if (yearText.length === 4)
+        year = +yearText;
+    else
+        return null;
+    return localDate(year, +value('month'), +value('day'));
+}
+/**
+ * Normalizes a model value for the datepicker. `null`, `undefined`, `''` and
+ * invalid input become `null`; ISO date-only strings become local midnight, full
+ * ISO timestamps are parsed as such, other strings are rejected.
+ */
+function toDateValue(value) {
+    if (value == null || value === '')
+        return null;
+    if (value instanceof Date)
+        return isNaN(value.getTime()) ? null : value;
+    if (typeof value === 'string') {
+        const iso = ISO_DATE.exec(value.trim());
+        if (iso)
+            return localDate(+iso[1], +iso[2], +iso[3]);
+        // Only full ISO timestamps; locale strings are ambiguous for `new Date()`.
+        if (!/^\d{4}-\d{2}-\d{2}T/.test(value.trim()))
+            return null;
+        const d = new Date(value);
+        return isNaN(d.getTime()) ? null : d;
+    }
+    if (typeof value === 'number') {
+        const d = new Date(value);
+        return isNaN(d.getTime()) ? null : d;
+    }
+    return null;
+}
+
 /**
  * Locale-aware date utilities for the datepicker component.
  * Handles weekday ordering, date formatting/parsing, and locale-specific placeholders
  * using the `Intl` API.
+ *
+ * Every method takes an optional `locale`; without one it uses the app's UI locale
+ * (see `UiLocale`), which follows ngx-translate language changes.
  */
 class DatepickerService {
-    angularLocale = inject(LOCALE_ID);
-    resolvedLocale;
-    constructor() {
-        this.resolvedLocale = 'de';
-        // this.angularLocale !== 'en-US'
-        //   ? this.angularLocale
-        //   : typeof navigator !== 'undefined'
-        //     ? navigator.language
-        //     : 'en-US';
+    #uiLocale = inject(UiLocale);
+    /** The app-wide UI locale used when no `locale` is passed. */
+    get resolvedLocale() {
+        return this.#uiLocale.current();
     }
     /** Returns the 7 weekday headers (narrow + long names) starting from the locale's first day of week. */
-    getWeekdayHeaders() {
-        const firstDay = this.getFirstDayOfWeek();
-        const narrowFmt = new Intl.DateTimeFormat(this.resolvedLocale, { weekday: 'narrow' });
-        const longFmt = new Intl.DateTimeFormat(this.resolvedLocale, { weekday: 'long' });
+    getWeekdayHeaders(locale = this.resolvedLocale) {
+        const firstDay = this.getFirstDayOfWeek(locale);
+        const narrowFmt = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
+        const longFmt = new Intl.DateTimeFormat(locale, { weekday: 'long' });
         // Jan 1, 2024 is a Monday (ISO weekday 1)
         const refMonday = new Date(2024, 0, 1);
         const days = [];
@@ -1132,20 +1419,20 @@ class DatepickerService {
         return days;
     }
     /** Returns first day of week: 1=Monday ... 7=Sunday */
-    getFirstDayOfWeek() {
+    getFirstDayOfWeek(locale = this.resolvedLocale) {
         try {
-            const locale = new Intl.Locale(this.resolvedLocale);
-            if (typeof locale.getWeekInfo === 'function') {
-                return locale.getWeekInfo().firstDay;
+            const intlLocale = new Intl.Locale(locale);
+            if (typeof intlLocale.getWeekInfo === 'function') {
+                return intlLocale.getWeekInfo().firstDay;
             }
-            if ('weekInfo' in locale && locale.weekInfo) {
-                return locale.weekInfo.firstDay;
+            if ('weekInfo' in intlLocale && intlLocale.weekInfo) {
+                return intlLocale.weekInfo.firstDay;
             }
         }
         catch {
             // fallback below
         }
-        return this.getFirstDayFallback(this.resolvedLocale);
+        return this.getFirstDayFallback(locale);
     }
     getFirstDayFallback(locale) {
         const sundayFirst = ['en-US', 'en-CA', 'ja', 'ko', 'zh', 'he', 'ar'];
@@ -1156,73 +1443,33 @@ class DatepickerService {
         return 1; // Monday
     }
     /** Formats a date as a localized "Month Year" string (e.g. "April 2026"). */
-    getMonthYearLabel(date) {
-        return new Intl.DateTimeFormat(this.resolvedLocale, {
+    getMonthYearLabel(date, locale = this.resolvedLocale) {
+        return new Intl.DateTimeFormat(locale, {
             month: 'long',
             year: 'numeric',
         }).format(date);
     }
     /** Formats a date as a full localized string (e.g. "Friday, 3 April 2026"). */
-    getFullDateLabel(date) {
-        return new Intl.DateTimeFormat(this.resolvedLocale, {
+    getFullDateLabel(date, locale = this.resolvedLocale) {
+        return new Intl.DateTimeFormat(locale, {
             dateStyle: 'full',
         }).format(date);
     }
-    /** Formats a date as a short localized string suitable for input display. */
-    formatDateForInput(date) {
-        return new Intl.DateTimeFormat(this.resolvedLocale, {
-            dateStyle: 'short',
-        }).format(date);
+    /** Formats a date for the text input, with a 4-digit year ("03.04.2026", "04/03/2026"). */
+    formatDateForInput(date, locale = this.resolvedLocale) {
+        return formatDateForInput(date, locale);
     }
-    /** Returns a locale-specific date format placeholder (e.g. "DD.MM.YYYY" or "MM/DD/YY"). */
-    getDateFormatPlaceholder() {
-        const ref = new Date(2033, 11, 25); // Dec 25, 2033
-        const formatted = this.formatDateForInput(ref);
-        return formatted
-            .replace('25', 'DD')
-            .replace('12', 'MM')
-            .replace('2033', 'YYYY')
-            .replace('33', 'YY');
+    /** Returns a locale-specific date format placeholder (e.g. "DD.MM.YYYY" or "MM/DD/YYYY"). */
+    getDateFormatPlaceholder(locale = this.resolvedLocale) {
+        return dateFormatPlaceholder(locale);
     }
-    /** Parses a user-entered date string into a `Date`, trying native parsing first, then locale-aware parsing. Returns `null` on failure. */
-    parseDateFromInput(raw) {
-        if (!raw.trim())
-            return null;
-        // Try native Date parsing first
-        const native = new Date(raw);
-        if (!isNaN(native.getTime()) && native.getFullYear() > 1000) {
-            return this.normalizeDate(native);
-        }
-        return this.parseLocaleDate(raw);
-    }
-    parseLocaleDate(raw) {
-        const parts = raw.split(/[\/\-\.]/).map((p) => parseInt(p, 10));
-        if (parts.length !== 3 || parts.some(isNaN))
-            return null;
-        // Determine order by formatting a known reference date
-        const ref = new Date(2033, 11, 25); // Dec 25, 2033
-        const formatted = this.formatDateForInput(ref);
-        const refParts = formatted.split(/[\/\-\.]/).map((p) => parseInt(p, 10));
-        const monthIdx = refParts.findIndex((p) => p === 12);
-        const dayIdx = refParts.findIndex((p) => p === 25);
-        const yearIdx = refParts.findIndex((p) => p === 2033 || p === 33);
-        if (monthIdx === -1 || dayIdx === -1 || yearIdx === -1)
-            return null;
-        let year = parts[yearIdx];
-        const month = parts[monthIdx];
-        const day = parts[dayIdx];
-        if (year < 100)
-            year += 2000;
-        if (month < 1 || month > 12 || day < 1 || day > 31)
-            return null;
-        const result = new Date(year, month - 1, day);
-        // Validate no date rollover
-        if (result.getMonth() !== month - 1 || result.getDate() !== day)
-            return null;
-        return result;
-    }
-    normalizeDate(date) {
-        return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    /**
+     * Parses a typed date in the locale's day/month/year order, or ISO `yyyy-mm-dd`,
+     * as a local date. Requires three numbers; 2-digit years fall within
+     * [today − 80, today + 20] years. Returns `null` on failure.
+     */
+    parseDateFromInput(raw, locale = this.resolvedLocale) {
+        return parseDateInput(raw, locale);
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: DatepickerService, deps: [], target: i0.ɵɵFactoryTarget.Injectable });
     static ɵprov = i0.ɵɵngDeclareInjectable({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: DatepickerService, providedIn: 'root' });
@@ -1230,7 +1477,7 @@ class DatepickerService {
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: DatepickerService, decorators: [{
             type: Injectable,
             args: [{ providedIn: 'root' }]
-        }], ctorParameters: () => [] });
+        }] });
 
 class Calendar {
     localeService = inject(DatepickerService);
@@ -1239,11 +1486,14 @@ class Calendar {
     selectedDate = input(null, ...(ngDevMode ? [{ debugName: "selectedDate" }] : /* istanbul ignore next */ []));
     initialFocusDate = input(new Date(), ...(ngDevMode ? [{ debugName: "initialFocusDate" }] : /* istanbul ignore next */ []));
     min = input(null, ...(ngDevMode ? [{ debugName: "min" }] : /* istanbul ignore next */ []));
+    /** BCP 47 locale for labels and week layout. Defaults to the app's UI locale. */
+    locale = input(null, ...(ngDevMode ? [{ debugName: "locale" }] : /* istanbul ignore next */ []));
+    resolvedLocale = injectUiLocale(this.locale);
     dateSelected = output();
     closeRequested = output();
     focusedDate = signal(new Date(), ...(ngDevMode ? [{ debugName: "focusedDate" }] : /* istanbul ignore next */ []));
-    weekdayHeaders = this.localeService.getWeekdayHeaders();
-    monthYearLabel = computed(() => this.localeService.getMonthYearLabel(this.focusedDate()), ...(ngDevMode ? [{ debugName: "monthYearLabel" }] : /* istanbul ignore next */ []));
+    weekdayHeaders = computed(() => this.localeService.getWeekdayHeaders(this.resolvedLocale()), ...(ngDevMode ? [{ debugName: "weekdayHeaders" }] : /* istanbul ignore next */ []));
+    monthYearLabel = computed(() => this.localeService.getMonthYearLabel(this.focusedDate(), this.resolvedLocale()), ...(ngDevMode ? [{ debugName: "monthYearLabel" }] : /* istanbul ignore next */ []));
     icons = {
         left: ChevronLeftIcon,
         lefts: ChevronsLeftIcon,
@@ -1329,7 +1579,8 @@ class Calendar {
         const month = focused.getMonth();
         const selected = this.selectedDate();
         const minDate = this.min();
-        const firstDayOfWeek = this.localeService.getFirstDayOfWeek();
+        const locale = this.resolvedLocale();
+        const firstDayOfWeek = this.localeService.getFirstDayOfWeek(locale);
         const firstOfMonth = new Date(year, month, 1);
         const firstOfMonthDow = firstOfMonth.getDay();
         const firstOfMonthIso = firstOfMonthDow === 0 ? 7 : firstOfMonthDow;
@@ -1358,7 +1609,7 @@ class Calendar {
                     isOutsideMonth: cellDate.getMonth() !== month,
                     isDisabled: disabled,
                     isFocusTarget: this.isSameDay(cellDate, focused),
-                    fullLabel: this.localeService.getFullDateLabel(cellDate),
+                    fullLabel: this.localeService.getFullDateLabel(cellDate, locale),
                 });
             }
             weeks.push(week);
@@ -1383,7 +1634,7 @@ class Calendar {
         return result;
     }
     startOfWeek(date) {
-        const firstDay = this.localeService.getFirstDayOfWeek();
+        const firstDay = this.localeService.getFirstDayOfWeek(this.resolvedLocale());
         const dow = date.getDay();
         const isoDay = dow === 0 ? 7 : dow;
         let diff = isoDay - firstDay;
@@ -1424,38 +1675,60 @@ class Calendar {
         return `${y}-${m}-${d}`;
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: Calendar, deps: [], target: i0.ɵɵFactoryTarget.Component });
-    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.2.7", type: Calendar, isStandalone: true, selector: "omm-calendar", inputs: { selectedDate: { classPropertyName: "selectedDate", publicName: "selectedDate", isSignal: true, isRequired: false, transformFunction: null }, initialFocusDate: { classPropertyName: "initialFocusDate", publicName: "initialFocusDate", isSignal: true, isRequired: false, transformFunction: null }, min: { classPropertyName: "min", publicName: "min", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { dateSelected: "dateSelected", closeRequested: "closeRequested" }, ngImport: i0, template: "<div class=\"app-calendar-header\">\r\n    <button type=\"button\" aria-label=\"Previous Year\" (click)=\"navigateYear(-1)\"\r\n        class=\"app-calendar-nav-btn\">\r\n    <lucide-icon [img]=\"icons.lefts\"></lucide-icon>\r\n    </button>\r\n    <button type=\"button\" aria-label=\"Previous Month\" (click)=\"navigateMonth(-1)\"\r\n        class=\"app-calendar-nav-btn\">\r\n    <lucide-icon [img]=\"icons.left\"></lucide-icon>\r\n    </button>\r\n    <h2 aria-live=\"polite\" class=\"app-calendar-title\">{{ monthYearLabel() }}</h2>\r\n    <button type=\"button\" aria-label=\"Next Month\" (click)=\"navigateMonth(1)\"\r\n        class=\"app-calendar-nav-btn\">\r\n    <lucide-icon [img]=\"icons.right\"></lucide-icon></button>\r\n    <button type=\"button\" aria-label=\"Next Year\" (click)=\"navigateYear(1)\" class=\"app-calendar-nav-btn\">\r\n        <lucide-icon [img]=\"icons.rights\"></lucide-icon>\r\n    </button>\r\n</div>\r\n\r\n<table role=\"grid\" (keydown)=\"onGridKeydown($event)\">\r\n    <thead>\r\n        <tr>\r\n            @for (day of weekdayHeaders; track day.long) {\r\n            <th scope=\"col\" [abbr]=\"day.long\">{{ day.narrow }}</th>\r\n            }\r\n        </tr>\r\n    </thead>\r\n    <tbody>\r\n        @for (week of weeks(); track $index) {\r\n        <tr>\r\n            @for (day of week; track day.dateIso) {\r\n            <td role=\"gridcell\" [attr.tabindex]=\"day.isFocusTarget ? 0 : -1\"\r\n                [attr.aria-selected]=\"day.isSelected || null\"\r\n                [attr.aria-disabled]=\"day.isDisabled || day.isOutsideMonth || null\" [attr.aria-label]=\"day.fullLabel\"\r\n                [class.today]=\"day.isToday\" [class.selected]=\"day.isSelected\" [class.outside-month]=\"day.isOutsideMonth\"\r\n                [class.disabled]=\"day.isDisabled\" (click)=\"selectDate(day)\">{{ day.dayNumber }}</td>\r\n            }\r\n        </tr>\r\n        }\r\n    </tbody>\r\n</table>\r\n", styles: [":host{display:block;max-width:400px}:host .app-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:8px}:host .app-calendar-title{font-size:var(--omm-font-size);font-weight:var(--omm-font-weight-strong);margin:0;text-align:center;flex:1;white-space:nowrap}:host .app-calendar-nav-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:4px;background:none;font-size:var(--omm-font-size-l);cursor:pointer;color:inherit}:host .app-calendar-nav-btn:hover{background-color:#0000000f}:host .app-calendar-nav-btn:focus-visible{outline:2px solid #0066cc;outline-offset:-2px}:host table{border-collapse:collapse;width:100%;table-layout:fixed}:host th{padding:4px;font-size:var(--omm-font-size-tiny);font-weight:var(--omm-font-weight-strong);text-align:center;color:#555;-webkit-user-select:none;user-select:none}:host td{padding:0;text-align:center;font-size:var(--omm-font-size-muted);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:4px;position:relative;width:36px;height:36px;line-height:36px}:host td:hover:not(.outside-month):not(.disabled){background-color:#0000000f}:host td:focus-visible{outline:2px solid #0066cc;outline-offset:-2px;z-index:1}:host td.today{font-weight:var(--omm-font-weight-strong);border:1px solid currentColor}:host td.selected{background-color:#06c;color:#fff;font-weight:var(--omm-font-weight-strong)}:host td.selected:hover{background-color:#0052a3}:host td.outside-month{color:#aaa;cursor:default}:host td.disabled{color:#ccc;cursor:not-allowed;text-decoration:line-through}@media(prefers-reduced-motion:reduce){*{transition:none!important}}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }] });
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.0.0", version: "21.2.7", type: Calendar, isStandalone: true, selector: "omm-calendar", inputs: { selectedDate: { classPropertyName: "selectedDate", publicName: "selectedDate", isSignal: true, isRequired: false, transformFunction: null }, initialFocusDate: { classPropertyName: "initialFocusDate", publicName: "initialFocusDate", isSignal: true, isRequired: false, transformFunction: null }, min: { classPropertyName: "min", publicName: "min", isSignal: true, isRequired: false, transformFunction: null }, locale: { classPropertyName: "locale", publicName: "locale", isSignal: true, isRequired: false, transformFunction: null } }, outputs: { dateSelected: "dateSelected", closeRequested: "closeRequested" }, ngImport: i0, template: "<div class=\"app-calendar-header\">\n    <button type=\"button\" [attr.aria-label]=\"'omm.ui.calendar.previous-year' | translate\" (click)=\"navigateYear(-1)\"\n        class=\"app-calendar-nav-btn\">\n    <lucide-icon aria-hidden=\"true\" [img]=\"icons.lefts\"></lucide-icon>\n    </button>\n    <button type=\"button\" [attr.aria-label]=\"'omm.ui.calendar.previous-month' | translate\" (click)=\"navigateMonth(-1)\"\n        class=\"app-calendar-nav-btn\">\n    <lucide-icon aria-hidden=\"true\" [img]=\"icons.left\"></lucide-icon>\n    </button>\n    <h2 aria-live=\"polite\" class=\"app-calendar-title\">{{ monthYearLabel() }}</h2>\n    <button type=\"button\" [attr.aria-label]=\"'omm.ui.calendar.next-month' | translate\" (click)=\"navigateMonth(1)\"\n        class=\"app-calendar-nav-btn\">\n    <lucide-icon aria-hidden=\"true\" [img]=\"icons.right\"></lucide-icon></button>\n    <button type=\"button\" [attr.aria-label]=\"'omm.ui.calendar.next-year' | translate\" (click)=\"navigateYear(1)\" class=\"app-calendar-nav-btn\">\n        <lucide-icon aria-hidden=\"true\" [img]=\"icons.rights\"></lucide-icon>\n    </button>\n</div>\n\n<table role=\"grid\" (keydown)=\"onGridKeydown($event)\">\n    <thead>\n        <tr>\n            @for (day of weekdayHeaders(); track day.long) {\n            <th scope=\"col\" [abbr]=\"day.long\">{{ day.narrow }}</th>\n            }\n        </tr>\n    </thead>\n    <tbody>\n        @for (week of weeks(); track $index) {\n        <tr>\n            @for (day of week; track day.dateIso) {\n            <td role=\"gridcell\" [attr.tabindex]=\"day.isFocusTarget ? 0 : -1\"\n                [attr.aria-selected]=\"day.isSelected || null\"\n                [attr.aria-disabled]=\"day.isDisabled || day.isOutsideMonth || null\" [attr.aria-label]=\"day.fullLabel\"\n                [class.today]=\"day.isToday\" [class.selected]=\"day.isSelected\" [class.outside-month]=\"day.isOutsideMonth\"\n                [class.disabled]=\"day.isDisabled\" (click)=\"selectDate(day)\">{{ day.dayNumber }}</td>\n            }\n        </tr>\n        }\n    </tbody>\n</table>\n", styles: [":host{display:block;max-width:400px}:host .app-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:8px}:host .app-calendar-title{font-size:var(--omm-font-size);font-weight:var(--omm-font-weight-strong);margin:0;text-align:center;flex:1;white-space:nowrap}:host .app-calendar-nav-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:var(--omm-corner-xs);background:none;font-size:var(--omm-font-size-l);cursor:pointer;color:inherit}:host .app-calendar-nav-btn:hover{background-color:var(--omm-active-background)}:host .app-calendar-nav-btn:focus-visible{outline:2px solid var(--omm-accent);outline-offset:-2px}:host table{border-collapse:collapse;width:100%;table-layout:fixed}:host th{padding:4px;font-size:var(--omm-font-size-tiny);font-weight:var(--omm-font-weight-strong);text-align:center;color:var(--omm-text-muted);-webkit-user-select:none;user-select:none}:host td{padding:0;text-align:center;font-size:var(--omm-font-size-muted);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:var(--omm-corner-xs);position:relative;width:36px;height:36px;line-height:36px}:host td:hover:not(.outside-month):not(.disabled){background-color:var(--omm-active-background)}:host td:focus-visible{outline:2px solid var(--omm-accent);outline-offset:-2px;z-index:1}:host td.today{font-weight:var(--omm-font-weight-strong);border:1px solid currentColor}:host td.selected{background-color:var(--omm-accent);color:var(--omm-on-accent);font-weight:var(--omm-font-weight-strong)}:host td.selected:hover{background-color:color-mix(in srgb,var(--omm-accent) 88%,var(--omm-text))}:host td.selected:focus-visible{outline-color:var(--omm-text);outline-offset:2px}:host td.outside-month{color:var(--omm-text-muted);cursor:default}:host td.disabled{color:color-mix(in srgb,var(--omm-text-muted) 55%,transparent);cursor:not-allowed;text-decoration:line-through}@media(prefers-reduced-motion:reduce){*{transition:none!important}}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }, { kind: "pipe", type: TranslatePipe, name: "translate" }] });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: Calendar, decorators: [{
             type: Component,
-            args: [{ selector: 'omm-calendar', imports: [LucideAngularModule], template: "<div class=\"app-calendar-header\">\r\n    <button type=\"button\" aria-label=\"Previous Year\" (click)=\"navigateYear(-1)\"\r\n        class=\"app-calendar-nav-btn\">\r\n    <lucide-icon [img]=\"icons.lefts\"></lucide-icon>\r\n    </button>\r\n    <button type=\"button\" aria-label=\"Previous Month\" (click)=\"navigateMonth(-1)\"\r\n        class=\"app-calendar-nav-btn\">\r\n    <lucide-icon [img]=\"icons.left\"></lucide-icon>\r\n    </button>\r\n    <h2 aria-live=\"polite\" class=\"app-calendar-title\">{{ monthYearLabel() }}</h2>\r\n    <button type=\"button\" aria-label=\"Next Month\" (click)=\"navigateMonth(1)\"\r\n        class=\"app-calendar-nav-btn\">\r\n    <lucide-icon [img]=\"icons.right\"></lucide-icon></button>\r\n    <button type=\"button\" aria-label=\"Next Year\" (click)=\"navigateYear(1)\" class=\"app-calendar-nav-btn\">\r\n        <lucide-icon [img]=\"icons.rights\"></lucide-icon>\r\n    </button>\r\n</div>\r\n\r\n<table role=\"grid\" (keydown)=\"onGridKeydown($event)\">\r\n    <thead>\r\n        <tr>\r\n            @for (day of weekdayHeaders; track day.long) {\r\n            <th scope=\"col\" [abbr]=\"day.long\">{{ day.narrow }}</th>\r\n            }\r\n        </tr>\r\n    </thead>\r\n    <tbody>\r\n        @for (week of weeks(); track $index) {\r\n        <tr>\r\n            @for (day of week; track day.dateIso) {\r\n            <td role=\"gridcell\" [attr.tabindex]=\"day.isFocusTarget ? 0 : -1\"\r\n                [attr.aria-selected]=\"day.isSelected || null\"\r\n                [attr.aria-disabled]=\"day.isDisabled || day.isOutsideMonth || null\" [attr.aria-label]=\"day.fullLabel\"\r\n                [class.today]=\"day.isToday\" [class.selected]=\"day.isSelected\" [class.outside-month]=\"day.isOutsideMonth\"\r\n                [class.disabled]=\"day.isDisabled\" (click)=\"selectDate(day)\">{{ day.dayNumber }}</td>\r\n            }\r\n        </tr>\r\n        }\r\n    </tbody>\r\n</table>\r\n", styles: [":host{display:block;max-width:400px}:host .app-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:8px}:host .app-calendar-title{font-size:var(--omm-font-size);font-weight:var(--omm-font-weight-strong);margin:0;text-align:center;flex:1;white-space:nowrap}:host .app-calendar-nav-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:4px;background:none;font-size:var(--omm-font-size-l);cursor:pointer;color:inherit}:host .app-calendar-nav-btn:hover{background-color:#0000000f}:host .app-calendar-nav-btn:focus-visible{outline:2px solid #0066cc;outline-offset:-2px}:host table{border-collapse:collapse;width:100%;table-layout:fixed}:host th{padding:4px;font-size:var(--omm-font-size-tiny);font-weight:var(--omm-font-weight-strong);text-align:center;color:#555;-webkit-user-select:none;user-select:none}:host td{padding:0;text-align:center;font-size:var(--omm-font-size-muted);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:4px;position:relative;width:36px;height:36px;line-height:36px}:host td:hover:not(.outside-month):not(.disabled){background-color:#0000000f}:host td:focus-visible{outline:2px solid #0066cc;outline-offset:-2px;z-index:1}:host td.today{font-weight:var(--omm-font-weight-strong);border:1px solid currentColor}:host td.selected{background-color:#06c;color:#fff;font-weight:var(--omm-font-weight-strong)}:host td.selected:hover{background-color:#0052a3}:host td.outside-month{color:#aaa;cursor:default}:host td.disabled{color:#ccc;cursor:not-allowed;text-decoration:line-through}@media(prefers-reduced-motion:reduce){*{transition:none!important}}\n"] }]
-        }], ctorParameters: () => [], propDecorators: { selectedDate: [{ type: i0.Input, args: [{ isSignal: true, alias: "selectedDate", required: false }] }], initialFocusDate: [{ type: i0.Input, args: [{ isSignal: true, alias: "initialFocusDate", required: false }] }], min: [{ type: i0.Input, args: [{ isSignal: true, alias: "min", required: false }] }], dateSelected: [{ type: i0.Output, args: ["dateSelected"] }], closeRequested: [{ type: i0.Output, args: ["closeRequested"] }] } });
+            args: [{ selector: 'omm-calendar', imports: [LucideAngularModule, TranslatePipe], template: "<div class=\"app-calendar-header\">\n    <button type=\"button\" [attr.aria-label]=\"'omm.ui.calendar.previous-year' | translate\" (click)=\"navigateYear(-1)\"\n        class=\"app-calendar-nav-btn\">\n    <lucide-icon aria-hidden=\"true\" [img]=\"icons.lefts\"></lucide-icon>\n    </button>\n    <button type=\"button\" [attr.aria-label]=\"'omm.ui.calendar.previous-month' | translate\" (click)=\"navigateMonth(-1)\"\n        class=\"app-calendar-nav-btn\">\n    <lucide-icon aria-hidden=\"true\" [img]=\"icons.left\"></lucide-icon>\n    </button>\n    <h2 aria-live=\"polite\" class=\"app-calendar-title\">{{ monthYearLabel() }}</h2>\n    <button type=\"button\" [attr.aria-label]=\"'omm.ui.calendar.next-month' | translate\" (click)=\"navigateMonth(1)\"\n        class=\"app-calendar-nav-btn\">\n    <lucide-icon aria-hidden=\"true\" [img]=\"icons.right\"></lucide-icon></button>\n    <button type=\"button\" [attr.aria-label]=\"'omm.ui.calendar.next-year' | translate\" (click)=\"navigateYear(1)\" class=\"app-calendar-nav-btn\">\n        <lucide-icon aria-hidden=\"true\" [img]=\"icons.rights\"></lucide-icon>\n    </button>\n</div>\n\n<table role=\"grid\" (keydown)=\"onGridKeydown($event)\">\n    <thead>\n        <tr>\n            @for (day of weekdayHeaders(); track day.long) {\n            <th scope=\"col\" [abbr]=\"day.long\">{{ day.narrow }}</th>\n            }\n        </tr>\n    </thead>\n    <tbody>\n        @for (week of weeks(); track $index) {\n        <tr>\n            @for (day of week; track day.dateIso) {\n            <td role=\"gridcell\" [attr.tabindex]=\"day.isFocusTarget ? 0 : -1\"\n                [attr.aria-selected]=\"day.isSelected || null\"\n                [attr.aria-disabled]=\"day.isDisabled || day.isOutsideMonth || null\" [attr.aria-label]=\"day.fullLabel\"\n                [class.today]=\"day.isToday\" [class.selected]=\"day.isSelected\" [class.outside-month]=\"day.isOutsideMonth\"\n                [class.disabled]=\"day.isDisabled\" (click)=\"selectDate(day)\">{{ day.dayNumber }}</td>\n            }\n        </tr>\n        }\n    </tbody>\n</table>\n", styles: [":host{display:block;max-width:400px}:host .app-calendar-header{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:8px}:host .app-calendar-title{font-size:var(--omm-font-size);font-weight:var(--omm-font-weight-strong);margin:0;text-align:center;flex:1;white-space:nowrap}:host .app-calendar-nav-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:1px solid transparent;border-radius:var(--omm-corner-xs);background:none;font-size:var(--omm-font-size-l);cursor:pointer;color:inherit}:host .app-calendar-nav-btn:hover{background-color:var(--omm-active-background)}:host .app-calendar-nav-btn:focus-visible{outline:2px solid var(--omm-accent);outline-offset:-2px}:host table{border-collapse:collapse;width:100%;table-layout:fixed}:host th{padding:4px;font-size:var(--omm-font-size-tiny);font-weight:var(--omm-font-weight-strong);text-align:center;color:var(--omm-text-muted);-webkit-user-select:none;user-select:none}:host td{padding:0;text-align:center;font-size:var(--omm-font-size-muted);cursor:pointer;-webkit-user-select:none;user-select:none;border-radius:var(--omm-corner-xs);position:relative;width:36px;height:36px;line-height:36px}:host td:hover:not(.outside-month):not(.disabled){background-color:var(--omm-active-background)}:host td:focus-visible{outline:2px solid var(--omm-accent);outline-offset:-2px;z-index:1}:host td.today{font-weight:var(--omm-font-weight-strong);border:1px solid currentColor}:host td.selected{background-color:var(--omm-accent);color:var(--omm-on-accent);font-weight:var(--omm-font-weight-strong)}:host td.selected:hover{background-color:color-mix(in srgb,var(--omm-accent) 88%,var(--omm-text))}:host td.selected:focus-visible{outline-color:var(--omm-text);outline-offset:2px}:host td.outside-month{color:var(--omm-text-muted);cursor:default}:host td.disabled{color:color-mix(in srgb,var(--omm-text-muted) 55%,transparent);cursor:not-allowed;text-decoration:line-through}@media(prefers-reduced-motion:reduce){*{transition:none!important}}\n"] }]
+        }], ctorParameters: () => [], propDecorators: { selectedDate: [{ type: i0.Input, args: [{ isSignal: true, alias: "selectedDate", required: false }] }], initialFocusDate: [{ type: i0.Input, args: [{ isSignal: true, alias: "initialFocusDate", required: false }] }], min: [{ type: i0.Input, args: [{ isSignal: true, alias: "min", required: false }] }], locale: [{ type: i0.Input, args: [{ isSignal: true, alias: "locale", required: false }] }], dateSelected: [{ type: i0.Output, args: ["dateSelected"] }], closeRequested: [{ type: i0.Output, args: ["closeRequested"] }] } });
 
 class Datepicker {
     icon = Calendar1Icon;
     localeService = inject(DatepickerService);
     min = input(null, ...(ngDevMode ? [{ debugName: "min" }] : /* istanbul ignore next */ []));
+    /** BCP 47 locale for display and parsing. Defaults to the app's UI locale. */
+    locale = input(null, ...(ngDevMode ? [{ debugName: "locale" }] : /* istanbul ignore next */ []));
+    /** Accessible name of the text input. */
+    ariaLabel = input(null, ...(ngDevMode ? [{ debugName: "ariaLabel" }] : /* istanbul ignore next */ []));
+    /** `aria-invalid` of the text input. Defaults to `true` while the text can't be parsed. */
+    ariaInvalid = input(null, ...(ngDevMode ? [{ debugName: "ariaInvalid" }] : /* istanbul ignore next */ []));
+    /** `aria-describedby` of the text input, e.g. the id of a hint or error. */
+    ariaDescribedby = input(null, ...(ngDevMode ? [{ debugName: "ariaDescribedby" }] : /* istanbul ignore next */ []));
+    resolvedLocale = injectUiLocale(this.locale);
     selectedDate = signal(null, ...(ngDevMode ? [{ debugName: "selectedDate" }] : /* istanbul ignore next */ []));
     inputValue = signal('', ...(ngDevMode ? [{ debugName: "inputValue" }] : /* istanbul ignore next */ []));
     disabled = signal(false, ...(ngDevMode ? [{ debugName: "disabled" }] : /* istanbul ignore next */ []));
     calendarDialog = viewChild.required('calendarDialog');
     triggerButton = viewChild.required('triggerButton');
     calendarRef = viewChild.required(Calendar);
-    dateFormatPlaceholder = this.localeService.getDateFormatPlaceholder();
-    chooseButtonAriaLabel = computed(() => {
+    dateFormatPlaceholder = computed(() => this.localeService.getDateFormatPlaceholder(this.resolvedLocale()), ...(ngDevMode ? [{ debugName: "dateFormatPlaceholder" }] : /* istanbul ignore next */ []));
+    /** The full date for the choose button's label, or null when nothing is selected. */
+    selectedDateLabel = computed(() => {
         const date = this.selectedDate();
-        if (!date)
-            return 'Choose Date';
-        return `Change Date, ${this.localeService.getFullDateLabel(date)}`;
-    }, ...(ngDevMode ? [{ debugName: "chooseButtonAriaLabel" }] : /* istanbul ignore next */ []));
+        return date ? this.localeService.getFullDateLabel(date, this.resolvedLocale()) : null;
+    }, ...(ngDevMode ? [{ debugName: "selectedDateLabel" }] : /* istanbul ignore next */ []));
+    inputAriaInvalid = computed(() => {
+        const explicit = this.ariaInvalid();
+        if (explicit !== null)
+            return String(explicit);
+        return this.inputValue().trim() && !this.selectedDate() ? 'true' : null;
+    }, ...(ngDevMode ? [{ debugName: "inputAriaInvalid" }] : /* istanbul ignore next */ []));
     initialFocusDate = computed(() => this.selectedDate() ?? new Date(), ...(ngDevMode ? [{ debugName: "initialFocusDate" }] : /* istanbul ignore next */ []));
     onChange = () => { };
     onTouched = () => { };
+    constructor() {
+        // Re-format the shown date when the locale changes (e.g. ngx-translate `use()`).
+        effect(() => {
+            const locale = this.resolvedLocale();
+            const date = untracked(this.selectedDate);
+            if (date)
+                this.inputValue.set(this.localeService.formatDateForInput(date, locale));
+        });
+    }
     writeValue(value) {
-        if (typeof value === 'string')
-            value = new Date(value);
-        this.selectedDate.set(value);
-        this.inputValue.set(value ? this.localeService.formatDateForInput(value) : '');
+        const date = toDateValue(value);
+        this.selectedDate.set(date);
+        this.inputValue.set(date ? this.localeService.formatDateForInput(date, this.resolvedLocale()) : '');
     }
     registerOnChange(fn) {
         this.onChange = fn;
@@ -1468,7 +1741,7 @@ class Datepicker {
     }
     validate(_control) {
         const raw = this.inputValue();
-        if (raw && !this.selectedDate()) {
+        if (raw.trim() && !this.selectedDate()) {
             return { datepickerParse: { value: raw } };
         }
         const date = this.selectedDate();
@@ -1484,9 +1757,16 @@ class Datepicker {
     onManualInput(event) {
         const raw = event.target.value;
         this.inputValue.set(raw);
-        const parsed = this.localeService.parseDateFromInput(raw);
+        const parsed = this.localeService.parseDateFromInput(raw, this.resolvedLocale());
         this.selectedDate.set(parsed);
         this.onChange(parsed);
+    }
+    onBlur() {
+        // Normalize a parsed entry ("3.4.26") to the display format ("03.04.2026").
+        const date = this.selectedDate();
+        if (date)
+            this.inputValue.set(this.localeService.formatDateForInput(date, this.resolvedLocale()));
+        this.onTouched();
     }
     toggleDialog() {
         const dialog = this.calendarDialog().nativeElement;
@@ -1501,7 +1781,7 @@ class Datepicker {
     }
     onDateSelected(date) {
         this.selectedDate.set(date);
-        this.inputValue.set(this.localeService.formatDateForInput(date));
+        this.inputValue.set(this.localeService.formatDateForInput(date, this.resolvedLocale()));
         this.onChange(date);
         this.calendarDialog().nativeElement.close();
     }
@@ -1515,7 +1795,7 @@ class Datepicker {
         }
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: Datepicker, deps: [], target: i0.ɵɵFactoryTarget.Component });
-    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.2.0", version: "21.2.7", type: Datepicker, isStandalone: true, selector: "omm-datepicker", inputs: { min: { classPropertyName: "min", publicName: "min", isSignal: true, isRequired: false, transformFunction: null } }, providers: [
+    static ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: "17.2.0", version: "21.2.7", type: Datepicker, isStandalone: true, selector: "omm-datepicker", inputs: { min: { classPropertyName: "min", publicName: "min", isSignal: true, isRequired: false, transformFunction: null }, locale: { classPropertyName: "locale", publicName: "locale", isSignal: true, isRequired: false, transformFunction: null }, ariaLabel: { classPropertyName: "ariaLabel", publicName: "ariaLabel", isSignal: true, isRequired: false, transformFunction: null }, ariaInvalid: { classPropertyName: "ariaInvalid", publicName: "ariaInvalid", isSignal: true, isRequired: false, transformFunction: null }, ariaDescribedby: { classPropertyName: "ariaDescribedby", publicName: "ariaDescribedby", isSignal: true, isRequired: false, transformFunction: null } }, providers: [
             {
                 provide: NG_VALUE_ACCESSOR,
                 useExisting: forwardRef(() => Datepicker),
@@ -1526,11 +1806,11 @@ class Datepicker {
                 useExisting: forwardRef(() => Datepicker),
                 multi: true,
             },
-        ], viewQueries: [{ propertyName: "calendarDialog", first: true, predicate: ["calendarDialog"], descendants: true, isSignal: true }, { propertyName: "triggerButton", first: true, predicate: ["triggerButton"], descendants: true, isSignal: true }, { propertyName: "calendarRef", first: true, predicate: Calendar, descendants: true, isSignal: true }], ngImport: i0, template: "<input type=\"text\" [placeholder]=\"dateFormatPlaceholder\"\r\n    [value]=\"inputValue()\" [disabled]=\"disabled()\" (input)=\"onManualInput($event)\" (blur)=\"onTouched()\"\r\n    autocomplete=\"off\" />\r\n\r\n<button #triggerButton type=\"button\" class=\"icon\"[disabled]=\"disabled()\"\r\n      (click)=\"toggleDialog()\">\r\n    <lucide-icon [img]=\"icon\"></lucide-icon>\r\n</button>\r\n\r\n<dialog\r\n  #calendarDialog\r\n  aria-modal=\"true\"\r\n  class=\"app-datepicker-dialog\"\r\n  (close)=\"onDialogClose()\"\r\n  (click)=\"onDialogBackdropClick($event)\"\r\n>\r\n  <omm-calendar\r\n    [selectedDate]=\"selectedDate()\"\r\n    [initialFocusDate]=\"initialFocusDate()\"\r\n    [min]=\"min()\"\r\n    (dateSelected)=\"onDateSelected($event)\"\r\n  />\r\n</dialog>\r\n", styles: [":host{display:flex;align-items:center;gap:var(--omm-spacing-s)}:host input{flex:1}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }, { kind: "component", type: Calendar, selector: "omm-calendar", inputs: ["selectedDate", "initialFocusDate", "min"], outputs: ["dateSelected", "closeRequested"] }] });
+        ], viewQueries: [{ propertyName: "calendarDialog", first: true, predicate: ["calendarDialog"], descendants: true, isSignal: true }, { propertyName: "triggerButton", first: true, predicate: ["triggerButton"], descendants: true, isSignal: true }, { propertyName: "calendarRef", first: true, predicate: Calendar, descendants: true, isSignal: true }], ngImport: i0, template: "<input type=\"text\" [placeholder]=\"dateFormatPlaceholder()\"\n    [value]=\"inputValue()\" [disabled]=\"disabled()\" (input)=\"onManualInput($event)\" (blur)=\"onBlur()\"\n    [attr.aria-label]=\"ariaLabel()\" [attr.aria-invalid]=\"inputAriaInvalid()\"\n    [attr.aria-describedby]=\"ariaDescribedby()\"\n    autocomplete=\"off\" />\n\n<button #triggerButton type=\"button\" class=\"icon\" [disabled]=\"disabled()\"\n      [attr.aria-label]=\"selectedDateLabel()\n        ? ('omm.ui.datepicker.change-date' | translate: { date: selectedDateLabel() })\n        : ('omm.ui.datepicker.choose-date' | translate)\"\n      (click)=\"toggleDialog()\">\n    <lucide-icon [img]=\"icon\" aria-hidden=\"true\"></lucide-icon>\n</button>\n\n<dialog\n  #calendarDialog\n  aria-modal=\"true\"\n  class=\"app-datepicker-dialog\"\n  (close)=\"onDialogClose()\"\n  (click)=\"onDialogBackdropClick($event)\"\n>\n  <omm-calendar\n    [selectedDate]=\"selectedDate()\"\n    [initialFocusDate]=\"initialFocusDate()\"\n    [min]=\"min()\"\n    [locale]=\"resolvedLocale()\"\n    (dateSelected)=\"onDateSelected($event)\"\n  />\n</dialog>\n", styles: [":host{display:flex;align-items:center;gap:var(--omm-spacing-s)}:host input{flex:1}\n"], dependencies: [{ kind: "ngmodule", type: LucideAngularModule }, { kind: "component", type: i1.LucideAngularComponent, selector: "lucide-angular, lucide-icon, i-lucide, span-lucide", inputs: ["class", "name", "img", "color", "absoluteStrokeWidth", "size", "strokeWidth"] }, { kind: "component", type: Calendar, selector: "omm-calendar", inputs: ["selectedDate", "initialFocusDate", "min", "locale"], outputs: ["dateSelected", "closeRequested"] }, { kind: "pipe", type: TranslatePipe, name: "translate" }] });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: Datepicker, decorators: [{
             type: Component,
-            args: [{ selector: 'omm-datepicker', imports: [LucideAngularModule, Calendar], providers: [
+            args: [{ selector: 'omm-datepicker', imports: [LucideAngularModule, Calendar, TranslatePipe], providers: [
                         {
                             provide: NG_VALUE_ACCESSOR,
                             useExisting: forwardRef(() => Datepicker),
@@ -1541,8 +1821,8 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
                             useExisting: forwardRef(() => Datepicker),
                             multi: true,
                         },
-                    ], template: "<input type=\"text\" [placeholder]=\"dateFormatPlaceholder\"\r\n    [value]=\"inputValue()\" [disabled]=\"disabled()\" (input)=\"onManualInput($event)\" (blur)=\"onTouched()\"\r\n    autocomplete=\"off\" />\r\n\r\n<button #triggerButton type=\"button\" class=\"icon\"[disabled]=\"disabled()\"\r\n      (click)=\"toggleDialog()\">\r\n    <lucide-icon [img]=\"icon\"></lucide-icon>\r\n</button>\r\n\r\n<dialog\r\n  #calendarDialog\r\n  aria-modal=\"true\"\r\n  class=\"app-datepicker-dialog\"\r\n  (close)=\"onDialogClose()\"\r\n  (click)=\"onDialogBackdropClick($event)\"\r\n>\r\n  <omm-calendar\r\n    [selectedDate]=\"selectedDate()\"\r\n    [initialFocusDate]=\"initialFocusDate()\"\r\n    [min]=\"min()\"\r\n    (dateSelected)=\"onDateSelected($event)\"\r\n  />\r\n</dialog>\r\n", styles: [":host{display:flex;align-items:center;gap:var(--omm-spacing-s)}:host input{flex:1}\n"] }]
-        }], propDecorators: { min: [{ type: i0.Input, args: [{ isSignal: true, alias: "min", required: false }] }], calendarDialog: [{ type: i0.ViewChild, args: ['calendarDialog', { isSignal: true }] }], triggerButton: [{ type: i0.ViewChild, args: ['triggerButton', { isSignal: true }] }], calendarRef: [{ type: i0.ViewChild, args: [i0.forwardRef(() => Calendar), { isSignal: true }] }] } });
+                    ], template: "<input type=\"text\" [placeholder]=\"dateFormatPlaceholder()\"\n    [value]=\"inputValue()\" [disabled]=\"disabled()\" (input)=\"onManualInput($event)\" (blur)=\"onBlur()\"\n    [attr.aria-label]=\"ariaLabel()\" [attr.aria-invalid]=\"inputAriaInvalid()\"\n    [attr.aria-describedby]=\"ariaDescribedby()\"\n    autocomplete=\"off\" />\n\n<button #triggerButton type=\"button\" class=\"icon\" [disabled]=\"disabled()\"\n      [attr.aria-label]=\"selectedDateLabel()\n        ? ('omm.ui.datepicker.change-date' | translate: { date: selectedDateLabel() })\n        : ('omm.ui.datepicker.choose-date' | translate)\"\n      (click)=\"toggleDialog()\">\n    <lucide-icon [img]=\"icon\" aria-hidden=\"true\"></lucide-icon>\n</button>\n\n<dialog\n  #calendarDialog\n  aria-modal=\"true\"\n  class=\"app-datepicker-dialog\"\n  (close)=\"onDialogClose()\"\n  (click)=\"onDialogBackdropClick($event)\"\n>\n  <omm-calendar\n    [selectedDate]=\"selectedDate()\"\n    [initialFocusDate]=\"initialFocusDate()\"\n    [min]=\"min()\"\n    [locale]=\"resolvedLocale()\"\n    (dateSelected)=\"onDateSelected($event)\"\n  />\n</dialog>\n", styles: [":host{display:flex;align-items:center;gap:var(--omm-spacing-s)}:host input{flex:1}\n"] }]
+        }], ctorParameters: () => [], propDecorators: { min: [{ type: i0.Input, args: [{ isSignal: true, alias: "min", required: false }] }], locale: [{ type: i0.Input, args: [{ isSignal: true, alias: "locale", required: false }] }], ariaLabel: [{ type: i0.Input, args: [{ isSignal: true, alias: "ariaLabel", required: false }] }], ariaInvalid: [{ type: i0.Input, args: [{ isSignal: true, alias: "ariaInvalid", required: false }] }], ariaDescribedby: [{ type: i0.Input, args: [{ isSignal: true, alias: "ariaDescribedby", required: false }] }], calendarDialog: [{ type: i0.ViewChild, args: ['calendarDialog', { isSignal: true }] }], triggerButton: [{ type: i0.ViewChild, args: ['triggerButton', { isSignal: true }] }], calendarRef: [{ type: i0.ViewChild, args: [i0.forwardRef(() => Calendar), { isSignal: true }] }] } });
 
 class FileDrop {
     fileDrop = output();
@@ -4700,126 +4980,137 @@ function paint(ctx, { dots, lines }, ink) {
     ctx.globalAlpha = 1;
 }
 
+/**
+ * Turns a plain `<input>` into a currency field: `formControl`/`ngModel` see
+ * `number | null`, the text is formatted on blur and shown ungrouped while editing.
+ * Parsing and locale follow the same rules as `<omm-currency-input>`.
+ *
+ * ```html
+ * <input ommCurrencyInput currency="USD" [formControl]="amount" />
+ * ```
+ */
 class CurrencyInputDirective {
-    #angularLocale = inject(LOCALE_ID);
-    #control = inject(NgControl, { self: true });
-    locale = this.#angularLocale !== 'de-DE'
-        ? this.#angularLocale
-        : typeof navigator !== 'undefined'
-            ? navigator.language
-            : 'de-DE';
+    #el = inject(ElementRef);
     currency = input('EUR', ...(ngDevMode ? [{ debugName: "currency" }] : /* istanbul ignore next */ []));
-    currencySymbol = computed(() => {
-        const parts = new Intl.NumberFormat(this.locale, {
-            style: 'currency',
-            currency: this.currency(),
-        }).formatToParts(0);
-        return parts.find((p) => p.type === 'currency')?.value ?? this.currency();
-    }, ...(ngDevMode ? [{ debugName: "currencySymbol" }] : /* istanbul ignore next */ []));
+    /** BCP 47 locale for display and parsing. Defaults to the app's UI locale. */
+    locale = input(null, ...(ngDevMode ? [{ debugName: "locale" }] : /* istanbul ignore next */ []));
+    resolvedLocale = injectUiLocale(this.locale);
+    fractionDigits = computed(() => currencyFractionDigits(this.currency(), this.resolvedLocale()), ...(ngDevMode ? [{ debugName: "fractionDigits" }] : /* istanbul ignore next */ []));
     value = signal(null, ...(ngDevMode ? [{ debugName: "value" }] : /* istanbul ignore next */ []));
-    displayValue = signal('', ...(ngDevMode ? [{ debugName: "displayValue" }] : /* istanbul ignore next */ []));
-    disabled = signal(false, ...(ngDevMode ? [{ debugName: "disabled" }] : /* istanbul ignore next */ []));
-    focused = signal(false, ...(ngDevMode ? [{ debugName: "focused" }] : /* istanbul ignore next */ []));
-    ngOnInit() {
-        const control = this.#control.control;
-        if (!control)
-            return;
-        // Listen for model changes (Model -> View)
-        control.valueChanges.subscribe((value) => {
-            if (!this.focused()) {
-                this.displayValue.set(value !== null ? this.formatNumber(value) : '');
-            }
+    focused = false;
+    onChange = () => { };
+    onTouched = () => { };
+    constructor() {
+        // Re-format when the locale or currency changes.
+        effect(() => {
+            this.resolvedLocale();
+            this.fractionDigits();
+            untracked(() => {
+                const val = this.value();
+                if (!this.focused && val !== null)
+                    this.setText(this.formatNumber(val));
+            });
         });
     }
-    onFocus() {
-        this.focused.set(true);
-        const val = this.value();
-        if (val !== null) {
-            const decimalPlaces = this.getDecimalPlaces();
-            this.displayValue.set(new Intl.NumberFormat(this.locale, {
-                style: 'decimal',
-                useGrouping: false,
-                minimumFractionDigits: decimalPlaces,
-                maximumFractionDigits: decimalPlaces,
-            }).format(val));
+    // ControlValueAccessor
+    writeValue(value) {
+        const n = typeof value === 'number' && Number.isFinite(value) ? value : null;
+        this.value.set(n);
+        if (n === null)
+            this.setText('');
+        else
+            this.setText(this.focused ? this.formatPlain(n) : this.formatNumber(n));
+    }
+    registerOnChange(fn) {
+        this.onChange = fn;
+    }
+    registerOnTouched(fn) {
+        this.onTouched = fn;
+    }
+    setDisabledState(isDisabled) {
+        this.#el.nativeElement.disabled = isDisabled;
+    }
+    // Validator
+    validate(_control) {
+        const raw = this.#el.nativeElement.value;
+        if (raw.trim() && this.value() === null) {
+            return { currencyInvalid: { value: raw } };
         }
+        return null;
     }
-    onInput(event) {
-        const raw = event.target.value;
-        this.displayValue.set(raw);
-        const parsed = this.parseInput(raw);
-        this.value.set(parsed);
-        // Update the model silently so we don't trigger an infinite loop
-        this.#control.control?.setValue(parsed, {
-            emitEvent: false, // Prevents valueChanges from firing again
-            emitModelToViewChange: false,
+    // Event handlers
+    onFocus() {
+        this.focused = true;
+        const val = this.value();
+        if (val !== null)
+            this.setText(this.formatPlain(val));
+    }
+    onInput() {
+        const parsed = parseAmount(this.#el.nativeElement.value, {
+            locale: this.resolvedLocale(),
+            fractionDigits: this.fractionDigits(),
+            currency: this.currency(),
         });
+        this.value.set(parsed);
+        this.onChange(parsed);
     }
     onBlur() {
-        this.focused.set(false);
+        this.focused = false;
         const val = this.value();
-        if (val !== null) {
-            this.displayValue.set(this.formatNumber(val));
-        }
+        if (val !== null)
+            this.setText(this.formatNumber(val));
+        this.onTouched();
     }
     // Formatting
+    setText(text) {
+        this.#el.nativeElement.value = text;
+    }
     formatNumber(value) {
-        const decimalPlaces = this.getDecimalPlaces();
-        return new Intl.NumberFormat(this.locale, {
-            style: 'decimal',
-            useGrouping: true,
-            minimumFractionDigits: decimalPlaces,
-            maximumFractionDigits: decimalPlaces,
-        }).format(value);
+        return formatAmount(value, this.resolvedLocale(), this.fractionDigits());
     }
-    getDecimalPlaces() {
-        return (new Intl.NumberFormat(this.locale, {
-            style: 'currency',
-            currency: this.currency(),
-        }).resolvedOptions().minimumFractionDigits ?? 2);
-    }
-    // Parsing
-    parseInput(raw) {
-        if (!raw.trim())
-            return null;
-        const parts = new Intl.NumberFormat(this.locale).formatToParts(1234567.89);
-        const decimal = parts.find((p) => p.type === 'decimal')?.value ?? '.';
-        const group = parts.find((p) => p.type === 'group')?.value ?? ',';
-        // Escape special regex characters in separators
-        const groupEscaped = group.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const decimalEscaped = decimal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        let cleaned = raw.replace(new RegExp(groupEscaped, 'g'), '');
-        if (decimal !== '.') {
-            cleaned = cleaned.replace(new RegExp(decimalEscaped), '.');
-        }
-        // Strip non-numeric characters (currency symbols, spaces, etc.)
-        cleaned = cleaned.replace(/[^0-9.\-]/g, '');
-        const n = parseFloat(cleaned);
-        return isNaN(n) ? null : n;
+    formatPlain(value) {
+        return formatAmount(value, this.resolvedLocale(), this.fractionDigits(), false);
     }
     static ɵfac = i0.ɵɵngDeclareFactory({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: CurrencyInputDirective, deps: [], target: i0.ɵɵFactoryTarget.Directive });
-    static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "17.1.0", version: "21.2.7", type: CurrencyInputDirective, isStandalone: true, selector: "input[ommCurrencyInput]", inputs: { currency: { classPropertyName: "currency", publicName: "currency", isSignal: true, isRequired: false, transformFunction: null } }, host: { listeners: { "focus": "onFocus()", "input": "onInput($event)", "blur": "onBlur()" }, properties: { "attr.data-symbol": "currency()" } }, providers: [CurrencyPipe], ngImport: i0 });
+    static ɵdir = i0.ɵɵngDeclareDirective({ minVersion: "17.1.0", version: "21.2.7", type: CurrencyInputDirective, isStandalone: true, selector: "input[ommCurrencyInput]", inputs: { currency: { classPropertyName: "currency", publicName: "currency", isSignal: true, isRequired: false, transformFunction: null }, locale: { classPropertyName: "locale", publicName: "locale", isSignal: true, isRequired: false, transformFunction: null } }, host: { attributes: { "inputmode": "decimal" }, listeners: { "focus": "onFocus()", "input": "onInput()", "blur": "onBlur()" }, properties: { "attr.data-symbol": "currency()" } }, providers: [
+            {
+                provide: NG_VALUE_ACCESSOR,
+                useExisting: forwardRef(() => CurrencyInputDirective),
+                multi: true,
+            },
+            {
+                provide: NG_VALIDATORS,
+                useExisting: forwardRef(() => CurrencyInputDirective),
+                multi: true,
+            },
+        ], ngImport: i0 });
 }
 i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImport: i0, type: CurrencyInputDirective, decorators: [{
             type: Directive,
             args: [{
                     selector: 'input[ommCurrencyInput]',
                     standalone: true,
-                    providers: [CurrencyPipe],
+                    providers: [
+                        {
+                            provide: NG_VALUE_ACCESSOR,
+                            useExisting: forwardRef(() => CurrencyInputDirective),
+                            multi: true,
+                        },
+                        {
+                            provide: NG_VALIDATORS,
+                            useExisting: forwardRef(() => CurrencyInputDirective),
+                            multi: true,
+                        },
+                    ],
                     host: {
+                        inputmode: 'decimal',
                         '[attr.data-symbol]': 'currency()',
+                        '(focus)': 'onFocus()',
+                        '(input)': 'onInput()',
+                        '(blur)': 'onBlur()',
                     },
                 }]
-        }], propDecorators: { currency: [{ type: i0.Input, args: [{ isSignal: true, alias: "currency", required: false }] }], onFocus: [{
-                type: HostListener,
-                args: ['focus']
-            }], onInput: [{
-                type: HostListener,
-                args: ['input', ['$event']]
-            }], onBlur: [{
-                type: HostListener,
-                args: ['blur']
-            }] } });
+        }], ctorParameters: () => [], propDecorators: { currency: [{ type: i0.Input, args: [{ isSignal: true, alias: "currency", required: false }] }], locale: [{ type: i0.Input, args: [{ isSignal: true, alias: "locale", required: false }] }] } });
 
 class GrowingTextarea {
     #elRef = inject((ElementRef));
@@ -4859,5 +5150,5 @@ i0.ɵɵngDeclareClassMetadata({ minVersion: "12.0.0", version: "21.2.7", ngImpor
  * Generated bundle index. Do not edit.
  */
 
-export { ActionBar, ActionBarService, BottomSheet, ButtonToggle, Calendar, Checkbox, CollectionTree, ConfirmAction, ConfirmService, CurrencyInput, CurrencyInputDirective, Datepicker, DatepickerService, DragSelect, DragSelectItemDirective, EnvironmentService, FileDrop, GrowingTextarea, List, ListItem, ListItemToggle, NewPassphrase, ORB_DEFAULTS, ORB_INTEGER_OPTIONS, PASSPHRASE_MIN_LENGTH, PinPad, RevealToggle, Select, TagsInput, ThemeService, ThemeToggle, ThinkingOrb, ToastService, Toaster, Tooltip, estimatePassphraseBits, injectActionBar, ratePassphrase, resolveOrb };
+export { ActionBar, ActionBarService, BottomSheet, ButtonToggle, Calendar, Checkbox, CollectionTree, ConfirmAction, ConfirmService, CurrencyInput, CurrencyInputDirective, Datepicker, DatepickerService, DragSelect, DragSelectItemDirective, EnvironmentService, FileDrop, GrowingTextarea, List, ListItem, ListItemToggle, NewPassphrase, ORB_DEFAULTS, ORB_INTEGER_OPTIONS, PASSPHRASE_MIN_LENGTH, PinPad, RevealToggle, Select, TagsInput, ThemeService, ThemeToggle, ThinkingOrb, ToastService, Toaster, Tooltip, UiLocale, currencyFractionDigits, estimatePassphraseBits, formatAmount, injectActionBar, injectUiLocale, parseAmount, ratePassphrase, resolveOrb, resolveUiLocale };
 //# sourceMappingURL=omm-ui.mjs.map

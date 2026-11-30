@@ -84,6 +84,24 @@ moved from `dox.app.confirm.button.{confirm,reject}` to
 existing texts over. Since 0.4.0 `<omm-toaster>` labels its close button with
 `omm.ui.toaster.dismiss` unless you pass `[dismissLabel]`.
 
+### Locale
+
+`omm-datepicker`, `omm-calendar`, `omm-currency-input` and the `ommCurrencyInput`
+directive format and parse with one UI locale (`UiLocale`, `resolveUiLocale`),
+picked in this order:
+
+1. the component's `[locale]` input,
+2. ngx-translate's current language (`getCurrentLang()`); a bare `de` takes the
+   browser's region when it speaks the same language (`de-AT`),
+3. Angular's `LOCALE_ID`, unless it is the untouched default `en-US`,
+4. `navigator.language`, else `en-US`.
+
+They re-format when ngx-translate's `onLangChange` fires. Dates show a 4-digit
+year and parse in the locale's day/month/year order or as ISO `yyyy-mm-dd` (a
+local date). Amounts accept either decimal separator (`12.50` and `12,50` are
+12.5 in German; `1.234` is 1234) and round to the currency's fraction digits;
+`parseAmount()` is exported for other inputs.
+
 ### Upgrading to 0.4.0
 
 - `confirmWithOption({ danger: true })` now requires `confirmLabel`, so the

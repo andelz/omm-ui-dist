@@ -1,5 +1,5 @@
 import * as _angular_core from '@angular/core';
-import { ElementRef, Signal, AnimationCallbackEvent, OnInit } from '@angular/core';
+import { ElementRef, Signal, AnimationCallbackEvent } from '@angular/core';
 import * as lucide_angular from 'lucide-angular';
 import { LucideIconData } from 'lucide-angular';
 import { ControlValueAccessor, Validator, AbstractControl, ValidationErrors } from '@angular/forms';
@@ -199,8 +199,10 @@ declare class Checkbox implements ControlValueAccessor {
 }
 
 declare class CurrencyInput implements ControlValueAccessor, Validator {
-    private readonly locale;
     readonly currency: _angular_core.InputSignal<string>;
+    /** BCP 47 locale for display and parsing. Defaults to the app's UI locale. */
+    readonly locale: _angular_core.InputSignal<string | null>;
+    protected readonly resolvedLocale: _angular_core.Signal<string>;
     private readonly value;
     protected readonly displayValue: _angular_core.WritableSignal<string>;
     protected readonly disabled: _angular_core.WritableSignal<boolean>;
@@ -208,11 +210,13 @@ declare class CurrencyInput implements ControlValueAccessor, Validator {
     private readonly uid;
     protected readonly inputId: string;
     protected readonly descriptionId: string;
-    protected readonly currencySymbol: _angular_core.Signal<string>;
-    protected readonly ariaDescription: _angular_core.Signal<string>;
+    private readonly fractionDigits;
+    /** Localized currency name for the input's description ("Euro"), or the ISO code. */
+    protected readonly currencyName: _angular_core.Signal<string>;
     private onChange;
     protected onTouched: () => void;
-    writeValue(value: number | null): void;
+    constructor();
+    writeValue(value: number | null | undefined): void;
     registerOnChange(fn: (value: number | null) => void): void;
     registerOnTouched(fn: () => void): void;
     setDisabledState(isDisabled: boolean): void;
@@ -221,10 +225,8 @@ declare class CurrencyInput implements ControlValueAccessor, Validator {
     protected onInput(event: Event): void;
     protected onBlur(): void;
     private formatNumber;
-    private getDecimalPlaces;
-    private parseInput;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<CurrencyInput, never>;
-    static ɵcmp: _angular_core.ɵɵComponentDeclaration<CurrencyInput, "omm-currency-input", never, { "currency": { "alias": "currency"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<CurrencyInput, "omm-currency-input", never, { "currency": { "alias": "currency"; "required": false; "isSignal": true; }; "locale": { "alias": "locale"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
 }
 
 /**
@@ -296,10 +298,13 @@ declare class Calendar {
     readonly selectedDate: _angular_core.InputSignal<Date | null>;
     readonly initialFocusDate: _angular_core.InputSignal<Date>;
     readonly min: _angular_core.InputSignal<Date | null>;
+    /** BCP 47 locale for labels and week layout. Defaults to the app's UI locale. */
+    readonly locale: _angular_core.InputSignal<string | null>;
+    protected readonly resolvedLocale: _angular_core.Signal<string>;
     readonly dateSelected: _angular_core.OutputEmitterRef<Date>;
     readonly closeRequested: _angular_core.OutputEmitterRef<void>;
     protected readonly focusedDate: _angular_core.WritableSignal<Date>;
-    protected readonly weekdayHeaders: WeekdayHeader[];
+    protected readonly weekdayHeaders: _angular_core.Signal<WeekdayHeader[]>;
     protected readonly monthYearLabel: _angular_core.Signal<string>;
     icons: {
         left: lucide_angular.LucideIconData;
@@ -325,64 +330,82 @@ declare class Calendar {
     private isSameDay;
     private toIsoString;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<Calendar, never>;
-    static ɵcmp: _angular_core.ɵɵComponentDeclaration<Calendar, "omm-calendar", never, { "selectedDate": { "alias": "selectedDate"; "required": false; "isSignal": true; }; "initialFocusDate": { "alias": "initialFocusDate"; "required": false; "isSignal": true; }; "min": { "alias": "min"; "required": false; "isSignal": true; }; }, { "dateSelected": "dateSelected"; "closeRequested": "closeRequested"; }, never, never, true, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<Calendar, "omm-calendar", never, { "selectedDate": { "alias": "selectedDate"; "required": false; "isSignal": true; }; "initialFocusDate": { "alias": "initialFocusDate"; "required": false; "isSignal": true; }; "min": { "alias": "min"; "required": false; "isSignal": true; }; "locale": { "alias": "locale"; "required": false; "isSignal": true; }; }, { "dateSelected": "dateSelected"; "closeRequested": "closeRequested"; }, never, never, true, never>;
 }
 
 declare class Datepicker implements ControlValueAccessor, Validator {
     readonly icon: lucide_angular.LucideIconData;
     private readonly localeService;
     readonly min: _angular_core.InputSignal<Date | null>;
+    /** BCP 47 locale for display and parsing. Defaults to the app's UI locale. */
+    readonly locale: _angular_core.InputSignal<string | null>;
+    /** Accessible name of the text input. */
+    readonly ariaLabel: _angular_core.InputSignal<string | null>;
+    /** `aria-invalid` of the text input. Defaults to `true` while the text can't be parsed. */
+    readonly ariaInvalid: _angular_core.InputSignal<boolean | "true" | "false" | null>;
+    /** `aria-describedby` of the text input, e.g. the id of a hint or error. */
+    readonly ariaDescribedby: _angular_core.InputSignal<string | null>;
+    protected readonly resolvedLocale: _angular_core.Signal<string>;
     protected readonly selectedDate: _angular_core.WritableSignal<Date | null>;
     protected readonly inputValue: _angular_core.WritableSignal<string>;
     protected readonly disabled: _angular_core.WritableSignal<boolean>;
     protected readonly calendarDialog: _angular_core.Signal<ElementRef<HTMLDialogElement>>;
     protected readonly triggerButton: _angular_core.Signal<ElementRef<HTMLButtonElement>>;
     protected readonly calendarRef: _angular_core.Signal<Calendar>;
-    protected readonly dateFormatPlaceholder: string;
-    protected readonly chooseButtonAriaLabel: _angular_core.Signal<string>;
+    protected readonly dateFormatPlaceholder: _angular_core.Signal<string>;
+    /** The full date for the choose button's label, or null when nothing is selected. */
+    protected readonly selectedDateLabel: _angular_core.Signal<string | null>;
+    protected readonly inputAriaInvalid: _angular_core.Signal<string | null>;
     protected readonly initialFocusDate: _angular_core.Signal<Date>;
     private onChange;
     protected onTouched: () => void;
-    writeValue(value: Date | string | null): void;
+    constructor();
+    writeValue(value: Date | string | null | undefined): void;
     registerOnChange(fn: (value: Date | null) => void): void;
     registerOnTouched(fn: () => void): void;
     setDisabledState(isDisabled: boolean): void;
     validate(_control: AbstractControl): ValidationErrors | null;
     protected onManualInput(event: Event): void;
+    protected onBlur(): void;
     protected toggleDialog(): void;
     protected onDateSelected(date: Date): void;
     protected onDialogClose(): void;
     protected onDialogBackdropClick(event: MouseEvent): void;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<Datepicker, never>;
-    static ɵcmp: _angular_core.ɵɵComponentDeclaration<Datepicker, "omm-datepicker", never, { "min": { "alias": "min"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
+    static ɵcmp: _angular_core.ɵɵComponentDeclaration<Datepicker, "omm-datepicker", never, { "min": { "alias": "min"; "required": false; "isSignal": true; }; "locale": { "alias": "locale"; "required": false; "isSignal": true; }; "ariaLabel": { "alias": "ariaLabel"; "required": false; "isSignal": true; }; "ariaInvalid": { "alias": "ariaInvalid"; "required": false; "isSignal": true; }; "ariaDescribedby": { "alias": "ariaDescribedby"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
 }
 
 /**
  * Locale-aware date utilities for the datepicker component.
  * Handles weekday ordering, date formatting/parsing, and locale-specific placeholders
  * using the `Intl` API.
+ *
+ * Every method takes an optional `locale`; without one it uses the app's UI locale
+ * (see `UiLocale`), which follows ngx-translate language changes.
  */
 declare class DatepickerService {
-    private readonly angularLocale;
-    readonly resolvedLocale: string;
-    constructor();
+    #private;
+    /** The app-wide UI locale used when no `locale` is passed. */
+    get resolvedLocale(): string;
     /** Returns the 7 weekday headers (narrow + long names) starting from the locale's first day of week. */
-    getWeekdayHeaders(): WeekdayHeader[];
+    getWeekdayHeaders(locale?: string): WeekdayHeader[];
     /** Returns first day of week: 1=Monday ... 7=Sunday */
-    getFirstDayOfWeek(): number;
+    getFirstDayOfWeek(locale?: string): number;
     private getFirstDayFallback;
     /** Formats a date as a localized "Month Year" string (e.g. "April 2026"). */
-    getMonthYearLabel(date: Date): string;
+    getMonthYearLabel(date: Date, locale?: string): string;
     /** Formats a date as a full localized string (e.g. "Friday, 3 April 2026"). */
-    getFullDateLabel(date: Date): string;
-    /** Formats a date as a short localized string suitable for input display. */
-    formatDateForInput(date: Date): string;
-    /** Returns a locale-specific date format placeholder (e.g. "DD.MM.YYYY" or "MM/DD/YY"). */
-    getDateFormatPlaceholder(): string;
-    /** Parses a user-entered date string into a `Date`, trying native parsing first, then locale-aware parsing. Returns `null` on failure. */
-    parseDateFromInput(raw: string): Date | null;
-    private parseLocaleDate;
-    private normalizeDate;
+    getFullDateLabel(date: Date, locale?: string): string;
+    /** Formats a date for the text input, with a 4-digit year ("03.04.2026", "04/03/2026"). */
+    formatDateForInput(date: Date, locale?: string): string;
+    /** Returns a locale-specific date format placeholder (e.g. "DD.MM.YYYY" or "MM/DD/YYYY"). */
+    getDateFormatPlaceholder(locale?: string): string;
+    /**
+     * Parses a typed date in the locale's day/month/year order, or ISO `yyyy-mm-dd`,
+     * as a local date. Requires three numbers; 2-digit years fall within
+     * [today − 80, today + 20] years. Returns `null` on failure.
+     */
+    parseDateFromInput(raw: string, locale?: string): Date | null;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<DatepickerService, never>;
     static ɵprov: _angular_core.ɵɵInjectableDeclaration<DatepickerService>;
 }
@@ -1102,24 +1125,99 @@ declare class EnvironmentService {
     static ɵprov: _angular_core.ɵɵInjectableDeclaration<EnvironmentService>;
 }
 
-declare class CurrencyInputDirective implements OnInit {
+/**
+ * Picks the locale omm-ui components format and parse with, in this order:
+ *
+ * 1. `explicit` (a component's `locale` input),
+ * 2. the ngx-translate language. A bare language (`de`) takes the browser's region
+ *    when the browser speaks the same language (`de` + `de-AT` → `de-AT`),
+ * 3. Angular's `LOCALE_ID`, unless it is the untouched default `en-US`,
+ * 4. `navigator.language`,
+ * 5. `en-US`.
+ */
+declare function resolveUiLocale(sources: {
+    explicit?: string | null;
+    translateLang?: string | null;
+    localeId?: string | null;
+    navigatorLang?: string | null;
+}): string;
+/**
+ * The app-wide UI locale (see {@link resolveUiLocale}). Follows ngx-translate's
+ * `onLangChange`; works without a `TranslateService` too.
+ */
+declare class UiLocale {
     #private;
-    private readonly locale;
+    /** The resolved locale, without a component override. */
+    readonly current: Signal<string>;
+    constructor();
+    /** `explicit` if it is a valid locale tag, else {@link current}. */
+    resolve(explicit?: string | null): string;
+    static ɵfac: _angular_core.ɵɵFactoryDeclaration<UiLocale, never>;
+    static ɵprov: _angular_core.ɵɵInjectableDeclaration<UiLocale>;
+}
+/** A signal of the locale a component should use, given its own `locale` input. */
+declare function injectUiLocale(explicit: () => string | null | undefined): Signal<string>;
+/** Fraction digits a currency uses (EUR 2, JPY 0). Falls back to 2. */
+declare function currencyFractionDigits(currency: string, locale?: string): number;
+/** Formats an amount as a plain localized number with the given fraction digits. */
+declare function formatAmount(value: number, locale: string, fractionDigits?: number, useGrouping?: boolean): string;
+interface ParseAmountOptions {
+    /** Locale whose decimal and group separators are expected. */
+    locale: string;
+    /** Round to this many fraction digits (default 2). */
+    fractionDigits?: number;
+    /** ISO code; its symbol (e.g. `CHF`, `kr`) is stripped as well. */
+    currency?: string;
+}
+/**
+ * Parses a typed amount. Tolerant of the "other" decimal separator:
+ *
+ * - if the input contains the locale's decimal separator, that is the decimal;
+ * - else a single `.` or `,` followed by 1–2 digits at the end is the decimal
+ *   (`12.50` in German is 12.5, `12,50` in English is 12.5);
+ * - otherwise separators count as grouping only in groups of three (`1.234` in
+ *   German is 1234); anything else is rejected.
+ *
+ * Accepts a leading or trailing `-` (also U+2212), currency symbols and spaces
+ * (including NBSP and narrow NBSP). Rounds to `fractionDigits`. Returns `null`
+ * for empty or unparseable input.
+ */
+declare function parseAmount(raw: string | null | undefined, options: ParseAmountOptions): number | null;
+
+/**
+ * Turns a plain `<input>` into a currency field: `formControl`/`ngModel` see
+ * `number | null`, the text is formatted on blur and shown ungrouped while editing.
+ * Parsing and locale follow the same rules as `<omm-currency-input>`.
+ *
+ * ```html
+ * <input ommCurrencyInput currency="USD" [formControl]="amount" />
+ * ```
+ */
+declare class CurrencyInputDirective implements ControlValueAccessor, Validator {
+    #private;
     readonly currency: _angular_core.InputSignal<string>;
-    protected readonly currencySymbol: _angular_core.Signal<string>;
+    /** BCP 47 locale for display and parsing. Defaults to the app's UI locale. */
+    readonly locale: _angular_core.InputSignal<string | null>;
+    protected readonly resolvedLocale: _angular_core.Signal<string>;
+    private readonly fractionDigits;
     private readonly value;
-    protected readonly displayValue: _angular_core.WritableSignal<string>;
-    protected readonly disabled: _angular_core.WritableSignal<boolean>;
-    private readonly focused;
-    ngOnInit(): void;
+    private focused;
+    private onChange;
+    private onTouched;
+    constructor();
+    writeValue(value: number | null | undefined): void;
+    registerOnChange(fn: (value: number | null) => void): void;
+    registerOnTouched(fn: () => void): void;
+    setDisabledState(isDisabled: boolean): void;
+    validate(_control: AbstractControl): ValidationErrors | null;
     protected onFocus(): void;
-    protected onInput(event: Event): void;
+    protected onInput(): void;
     protected onBlur(): void;
+    private setText;
     private formatNumber;
-    private getDecimalPlaces;
-    private parseInput;
+    private formatPlain;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<CurrencyInputDirective, never>;
-    static ɵdir: _angular_core.ɵɵDirectiveDeclaration<CurrencyInputDirective, "input[ommCurrencyInput]", never, { "currency": { "alias": "currency"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
+    static ɵdir: _angular_core.ɵɵDirectiveDeclaration<CurrencyInputDirective, "input[ommCurrencyInput]", never, { "currency": { "alias": "currency"; "required": false; "isSignal": true; }; "locale": { "alias": "locale"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
 }
 
 declare class GrowingTextarea {
@@ -1151,5 +1249,5 @@ declare class Tooltip {
     static ɵdir: _angular_core.ɵɵDirectiveDeclaration<Tooltip, "[ommTooltip]", never, { "ommTooltip": { "alias": "ommTooltip"; "required": true; "isSignal": true; }; "tipPosition": { "alias": "tipPosition"; "required": false; "isSignal": true; }; }, {}, never, never, true, never>;
 }
 
-export { ActionBar, ActionBarService, BottomSheet, ButtonToggle, Calendar, Checkbox, CollectionTree, ConfirmAction, ConfirmService, CurrencyInput, CurrencyInputDirective, Datepicker, DatepickerService, DragSelect, DragSelectItemDirective, EnvironmentService, FileDrop, GrowingTextarea, List, ListItem, ListItemToggle, NewPassphrase, ORB_DEFAULTS, ORB_INTEGER_OPTIONS, PASSPHRASE_MIN_LENGTH, PinPad, RevealToggle, Select, TagsInput, ThemeService, ThemeToggle, ThinkingOrb, ToastService, Toaster, Tooltip, estimatePassphraseBits, injectActionBar, ratePassphrase, resolveOrb };
-export type { ActionBarAction, ActionBarGroupPosition, ActionWeight, Breakpoint, ButtonToggleOption, CalendarDay, CollectionTreeLabels, ConfirmOptions, DragSelectOptions, OrbOptions, PassphraseMatch, PassphraseScore, SelectOption, ThemeMode, ThemeToggleLabels, ThinkingOrbState, Toast, ToastAction, ToastOptions, ToastRef, ToastType, TooltipPosition, TreeNode, WeekdayHeader };
+export { ActionBar, ActionBarService, BottomSheet, ButtonToggle, Calendar, Checkbox, CollectionTree, ConfirmAction, ConfirmService, CurrencyInput, CurrencyInputDirective, Datepicker, DatepickerService, DragSelect, DragSelectItemDirective, EnvironmentService, FileDrop, GrowingTextarea, List, ListItem, ListItemToggle, NewPassphrase, ORB_DEFAULTS, ORB_INTEGER_OPTIONS, PASSPHRASE_MIN_LENGTH, PinPad, RevealToggle, Select, TagsInput, ThemeService, ThemeToggle, ThinkingOrb, ToastService, Toaster, Tooltip, UiLocale, currencyFractionDigits, estimatePassphraseBits, formatAmount, injectActionBar, injectUiLocale, parseAmount, ratePassphrase, resolveOrb, resolveUiLocale };
+export type { ActionBarAction, ActionBarGroupPosition, ActionWeight, Breakpoint, ButtonToggleOption, CalendarDay, CollectionTreeLabels, ConfirmOptions, DragSelectOptions, OrbOptions, ParseAmountOptions, PassphraseMatch, PassphraseScore, SelectOption, ThemeMode, ThemeToggleLabels, ThinkingOrbState, Toast, ToastAction, ToastOptions, ToastRef, ToastType, TooltipPosition, TreeNode, WeekdayHeader };

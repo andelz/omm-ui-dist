@@ -77,7 +77,8 @@ primary action can use `showLabel`, and only when the main step needs a name
 
 **Buttons.** Use `.primary` for the single main action, plain buttons for the
 others, `.tertiary` for cancel and low-weight actions, and `.icon` for
-icon-only buttons (always give them an `aria-label` or `ommTooltip`).
+icon-only buttons (always give them a translated `[attr.aria-label]`; an
+`ommTooltip` is a visual extra and does not name the button).
 `.outline` is for a secondary action that needs an edge but no fill, such as
 buttons over images, scans or tinted surfaces.
 
