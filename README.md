@@ -4,6 +4,10 @@ Angular UI components and styles shared across the LOX apps (`dox`,
 `b24-energy`, `private-assets`). Built with `ng-packagr`; **never published to a
 registry** — other projects install it straight from git.
 
+**Building UI with omm-ui?** Read [`AGENTS.md`](AGENTS.md) (shipped in the package as
+`node_modules/omm-ui/AGENTS.md`). It holds the design rules every consuming app
+follows. Point your app's `CLAUDE.md` / `AGENTS.md` at it.
+
 ## Install
 
 ```bash
@@ -73,6 +77,11 @@ Point `ngx-translate-extract` at both, the way the dox scripts do:
 ```bash
 ngx-translate-extract --input ./src ./node_modules/omm-ui --output ./src/assets/i18n/{en,de}.json --clean --format json
 ```
+
+All library keys use the `omm.ui.` prefix. `ConfirmService`'s default button labels
+moved from `dox.app.confirm.button.{confirm,reject}` to
+`omm.ui.confirm.button.{confirm,reject}`. Re-run the extraction and copy the
+existing texts over.
 
 ## Working on the library
 

@@ -31,6 +31,12 @@ button {
         --omm-button-hover: var(--omm-button-primary-hover);
     }
 
+
+
+    &.outline {
+        --omm-button: transparent;
+    }
+
     &.tertiary {
         --omm-button: transparent;
         --omm-button-outline: transparent;
@@ -53,6 +59,7 @@ textarea {
     overflow: hidden;
 }
 
+omm-select,
 .omm-input,
 input,
 textarea {

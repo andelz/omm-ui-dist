@@ -647,6 +647,11 @@ declare class CollectionTree {
      */
     protected readonly pendingEditId: _angular_core.WritableSignal<string | undefined>;
     protected readonly rowEls: _angular_core.Signal<readonly ElementRef<HTMLLIElement>[]>;
+    /** Row (node id) the hover highlight sits on, or undefined. */
+    protected readonly highlightId: _angular_core.WritableSignal<string | undefined>;
+    /** Whether the keyboard (not the pointer) put the highlight where it is. */
+    protected readonly highlightByKeyboard: _angular_core.WritableSignal<boolean>;
+    private readonly highlight;
     protected readonly flat: _angular_core.Signal<FlatNode[]>;
     /** Imperative API: focus a row's name input so the user can rename it. */
     editNode(id: string): void;
@@ -659,6 +664,22 @@ declare class CollectionTree {
     protected onNameInputKeydown(node: TreeNode, event: KeyboardEvent): void;
     protected onNameInputFocus(id: string): void;
     protected onHostKeydown(event: KeyboardEvent): void;
+    /**
+     * Pointer moved onto something inside the tree: move the hover highlight to
+     * the row it belongs to. Its edges transition on different springs depending
+     * on the direction (scss), which makes it stretch between rows, as in
+     * omm-list and omm-select. Touch has no hover, so it is left out.
+     */
+    protected onPointerOver(event: PointerEvent): void;
+    /**
+     * A row, or its name input in editable mode, got keyboard focus: the
+     * highlight travels there too. A row focused by a click isn't
+     * :focus-visible, so the pointer keeps the say for mouse users.
+     */
+    protected onFocusIn(event: FocusEvent): void;
+    /** Focus left the tree: drop a keyboard highlight, but not one under the pointer. */
+    protected onFocusOut(event: FocusEvent): void;
+    protected hideHighlight(): void;
     static ɵfac: _angular_core.ɵɵFactoryDeclaration<CollectionTree, never>;
     static ɵcmp: _angular_core.ɵɵComponentDeclaration<CollectionTree, "omm-collection-tree", never, { "nodes": { "alias": "nodes"; "required": true; "isSignal": true; }; "editable": { "alias": "editable"; "required": false; "isSignal": true; }; "selectedId": { "alias": "selectedId"; "required": false; "isSignal": true; }; "labels": { "alias": "labels"; "required": false; "isSignal": true; }; }, { "selectedId": "selectedIdChange"; "addRequest": "addRequest"; "renameRequest": "renameRequest"; "deleteRequest": "deleteRequest"; }, never, never, true, never>;
 }

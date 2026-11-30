@@ -1,0 +1,175 @@
+# omm-ui — rules for building UI
+
+Read this before you build or change a screen in an app that uses omm-ui. These
+rules keep every app that uses omm-ui looking and behaving the same. The README covers
+installation; this file covers how to use the library.
+
+If a rule here conflicts with something an app wants, raise it with the user
+instead of working around the library.
+
+## 1. Layout: calm, one layout
+
+- **One decision per screen, one primary action.** A screen asks the user one
+  thing. If it needs a second decision, that goes on its own step, in a sheet or
+  in a dialog.
+- **One layout for phone and desktop.** Build a single centred column that
+  works at 360 px and at 1800 px. Don't design separate phone and desktop
+  versions, and don't add extra panes because there is room. Use
+  `--breakpoint-*` / `EnvironmentService.breakpoint` to tune spacing, not to
+  switch to a different concept.
+- **Details sit behind a tap.** Secondary information and settings open in
+  `omm-bottom-sheet` (use `panelOnWide` on desktop) or a `<dialog>`, so the
+  main screen stays short.
+- **Undo is better than more controls.** For actions that destroy nothing
+  (move, archive, reorder, mark), act right away and offer a toast with an undo
+  action. Don't add a mode switch or settings toggle instead.
+- **Destructive actions are always confirmed.** Deleting or removing anything
+  goes through `ConfirmService.confirmWithOption(msg, { danger: true, … })`,
+  even when an undo would be possible. The confirm button names the action
+  (Delete, Remove), not "OK".
+- Don't add: shortcut legends, dense toolbars, multi-pane layouts, decorative
+  dashboards or features that only work on one device.
+- **Exceptions per app.** This section is the default for every app. An app's
+  own `CLAUDE.md` may allow specific exceptions, such as a table or chart on an
+  overview screen. Without such a written exception, the rules above apply.
+
+## 2. Use the library before writing your own
+
+| Need | Use |
+| --- | --- |
+| Page actions, the main action (FAB) | `injectActionBar([...])` + one `<omm-action-bar>` in the shell |
+| Yes/no question | `ConfirmService.confirm()` / `confirmWithOption()` — never `window.confirm()` |
+| Feedback after an action, undo | `ToastService.toast()` + one `<omm-toaster>` in the root |
+| Secondary content, pickers | `omm-bottom-sheet` |
+| Dropdown | `omm-select` (not a styled `<select>`) |
+| Date | `omm-datepicker` |
+| Money | `omm-currency-input` / `ommCurrencyInput` |
+| Tags | `omm-tags-input` |
+| Checkbox, segmented choice | `omm-checkbox`, `omm-button-toggle` |
+| Lists, selectable rows | `omm-list`, `omm-list-item`, `dragSelect` |
+| Tree | `omm-collection-tree` |
+| File upload | `omm-file-drop` |
+| PIN / passphrase | `omm-pin-pad`, `omm-new-passphrase`, `omm-reveal-toggle`, `ratePassphrase()` |
+| Theme switch | `ThemeService`, `omm-theme-toggle` |
+| Tooltip | `ommTooltip` (not the `title` attribute) |
+| Auto-growing text field | `GrowingTextarea` |
+| Tabs | `@angular/aria` tabs (`ngTabs`, styled in `_aria.scss`) |
+| Viewport, touch, on-screen keyboard | `EnvironmentService` signals |
+
+Plain `<button>`, `<input>`, `<textarea>` and `<dialog>` are already styled by
+the global stylesheet. Use them as they are; don't wrap them in your own button
+or input components.
+
+**Action bar rules.** The action bar is optional. A screen may place its
+actions inline instead, as long as it still has only one primary action. When
+you use the bar, each action gets a stable `id` (the same action has the same
+id on every page), and each screen has at most one `primary` action. Only the
+primary action can use `showLabel`, and only when the main step needs a name
+(Unlock, Done). Every `label` is translated.
+
+**Buttons.** Use `.primary` for the single main action, plain buttons for the
+others, `.tertiary` for cancel and low-weight actions, and `.icon` for
+icon-only buttons (always give them an `aria-label` or `ommTooltip`).
+`.outline` is for a secondary action that needs an edge but no fill, such as
+buttons over images, scans or tinted surfaces.
+
+## 3. Styling: tokens only
+
+- **Colours** come from `--omm-*` tokens (`_tokens.scss`). Never write hex,
+  `rgb()` or named colours in an app. Every token uses `light-dark()`, so
+  using tokens is how both themes keep working.
+  - Text: `--omm-text`, `--omm-text-muted`
+  - Surfaces: `--omm-surface`, `--omm-pane-surface` (`.omm-pane`),
+    `--omm-surface-inverted`
+  - States: `--omm-{color,surface,on-surface}-{success,warning,error,info}`
+  - Lines: `--omm-outline`, `--omm-outline-muted`, `--omm-divider`
+  - Hover and selection: `--omm-active-background`,
+    `--omm-selected-background`, `--omm-overlay{-weak,,-strong}`
+  - Accent: `--omm-accent` is for selection, focus and small highlights. It is
+    not a fill for buttons or large areas; primary buttons use the inverted
+    surface.
+- **Washes and alpha.** Derive them with `color-mix(in srgb, var(--token) N%,
+  transparent)`. Don't use `rgb(from var(--token) …)`: it breaks on
+  `light-dark()` tokens and renders transparent.
+- **Spacing**: `--omm-spacing-{xs,s,,l,xl}`. **Corners**:
+  `--omm-corner-{xs,s,,l,xl}`, and a nested box's corner is the outer corner
+  minus the padding. **Type**: `h1`–`h4`, `--omm-font-size{-xl,-l,,-muted,-tiny}`,
+  the weights `--omm-font-weight-{medium,strong}`, and `--omm-font-mono` for
+  data (file names, sizes, dates, keys). Don't use raw `px`/`rem` for these.
+- **Icons**: lucide only. Never set `[size]`. Use the default or
+  `data-size="xs|sm|lg|xl"`, which switches to touch sizes on its own.
+- **Touch**: icon-only buttons get `--omm-touch-target` (44 px on touch
+  devices) automatically. Use `.compact` only inside small things such as chip
+  remove buttons.
+- **Overlays** that leave the app root (`position: fixed`, the top layer) pad
+  themselves with `--omm-safe-area-*`.
+- **Branding.** An app may override only `--omm-font-family`, `--omm-font-mono`,
+  `--omm-accent` and `--omm-on-accent` on `:root`. Use `light-dark()` for both
+  accent values, and check that `--omm-on-accent` still has enough contrast on
+  the accent. An app doesn't redefine any other `--omm-*` token and doesn't add
+  new tokens under the `--omm-` prefix. App-specific tokens use the app's own
+  prefix and are built from `--omm-*` tokens.
+
+## 4. Motion
+
+- Animate with CSS only: transitions, `@starting-style`, `transition-behavior:
+  allow-discrete`, Angular `animate.enter` / `animate.leave`. Don't write
+  `requestAnimationFrame` loops or use animation libraries for UI motion.
+- Timing comes from the spring tokens in `_motion.scss`: `--omm-spring-move`
+  for things that travel, `--omm-spring-settle` for fades and scales, and a
+  named `--omm-spring-<k>-<c>` when a component needs its own feel. New springs
+  go into `_motion.scss` (generated by `scripts/spring-curves.mjs`). Never
+  paste a `linear()` curve into a component.
+- Animate `transform`, `opacity` and `clip-path`, not `width`, `height` or
+  `top`.
+- DOM state changes right away: a dialog closes and focus returns at once, and
+  only the visual exit animates.
+- Reduced motion is handled by the tokens. Don't add your own stagger or delay
+  without a `prefers-reduced-motion` fallback.
+- Keep overshoot small (roughly ≤ 5 %). Raise bigger bounces with the user.
+
+## 5. Text and translation
+
+- Every visible string goes through ngx-translate (`| translate` or
+  `marker()`), including `aria-label`, tooltips, toasts and confirm texts.
+  Every string has an English and a German translation.
+- Library keys use the `omm.ui.` prefix. App keys use the app's own prefix.
+- **Tone: friendly and personal.** Write the way a helpful person talks, not
+  the way a system message reads. Buttons are still short verbs (Unlock,
+  Delete, Share). Empty states and first-run screens may have a little
+  personality. Error messages say what happened and what to do next, without
+  blaming the user and without technical jargon. Don't write error codes,
+  stack traces or crypto terms in the UI. German uses "du".
+
+## 5a. Errors and feedback
+
+- **Validation errors** appear inline at the field, in `--omm-color-error`,
+  and the field gets `aria-invalid` and `aria-describedby` pointing at the
+  message.
+- **Failures of async or background actions** (sync, backup, import) appear
+  as `ToastService.toast(msg, 'error')`, with a retry action when retrying
+  makes sense.
+- Success feedback uses a toast only when the result isn't already visible on
+  screen.
+- Never use `alert()`, `window.confirm()` or `console` as user feedback.
+
+## 6. Accessibility
+
+- Every control has an accessible name. For an input without a visible label,
+  use a `<label class="sr-only">`.
+- Use native elements (`<button>`, `<dialog>`, `popover`) and `@angular/aria`
+  before writing ARIA by hand.
+- Keep the focus outline (`:focus-visible`), and don't put `outline: none`
+  without a replacement.
+- Check every screen in light and dark mode and with a 200 % root font size.
+
+## 7. Changing omm-ui itself
+
+- **Missing component?** Build it in the app first, using omm-ui tokens and
+  these rules. Then ask the user whether it should move into omm-ui. A component
+  moves into omm-ui once a second app needs it. Don't release omm-ui changes
+  from a consuming app's session.
+- Components use standalone, `OnPush`, signal `input()`/`output()`, and the
+  `omm-` selector. Strings use `omm.ui.*` keys. Styles use tokens only.
+- Every new export goes into `src/public-api.ts`, gets a demo in
+  `omm-ui-playground`, and gets a spec.

@@ -20,11 +20,11 @@ dialog:not(.transparent) {
     // doesn't reach them either. Center them within the safe area instead of
     // the whole viewport and cap their height to it — otherwise a tall dialog
     // (e.g. once the keyboard shrinks the viewport) slides under the status bar.
-    // Sheets and dropdowns place themselves; full-height dialogs (cover,
-    // fullscreen) pad themselves instead — an inset box shorter than their
-    // height makes the browser center them, pushing the bottom off-screen
-    // (under the keyboard, or the gesture bar).
-    &:not(.fullscreen, .cover, .bottom-sheet, .select-dropdown) {
+    // Sheets and dropdowns place themselves; full-height cover dialogs pad
+    // themselves instead — an inset box shorter than their height makes the
+    // browser center them, pushing the bottom off-screen (under the keyboard,
+    // or the gesture bar).
+    &:not(.cover, .bottom-sheet, .select-dropdown) {
         inset: var(--omm-safe-area-top) var(--omm-safe-area-right) var(--omm-safe-area-bottom)
             var(--omm-safe-area-left);
         max-height: calc(100% - var(--omm-safe-area-top) - var(--omm-safe-area-bottom) - 2em - 6px);
@@ -58,9 +58,11 @@ dialog:not(.transparent) {
         max-height: 100dvh;
         max-width: 100dvw;
 
-        // Same split as `.fullscreen`: the dialog stays a plain block so its
-        // `display` can toggle for the open/close transition, and the column
-        // layout lives on an inner `.cover-content` wrapper.
+        // The dialog itself stays a plain block so its `display` is free to
+        // toggle block↔none for the open/close transition. The header/main/
+        // footer column layout lives on an inner `.cover-content` wrapper that
+        // fills the viewport, so it never depends on the `[open]` state and
+        // can't collapse mid-animation while the dialog fades out.
         > .cover-content {
             display: flex;
             flex-direction: column;
@@ -74,30 +76,6 @@ dialog:not(.transparent) {
 
         &::backdrop {
             background-color: var(--omm-surface);
-        }
-    }
-
-    &.fullscreen {
-        width: 100vw;
-        height: 100vh;
-        max-width: 100vw;
-        max-height: 100vh;
-        box-sizing: border-box;
-        // Top layer, so `app-root`'s safe-area padding doesn't reach it.
-        padding: var(--omm-safe-area-top) var(--omm-safe-area-right) var(--omm-safe-area-bottom)
-            var(--omm-safe-area-left);
-        border-radius: 0;
-        border: none;
-
-        // The dialog itself stays a plain block so its `display` is free to
-        // toggle block↔none for the open/close transition. The header/main/
-        // footer column layout lives on an inner `.fullscreen-content` wrapper
-        // that fills the viewport, so it never depends on the `[open]` state
-        // and can't collapse mid-animation while the dialog fades out.
-        > .fullscreen-content {
-            display: flex;
-            flex-direction: column;
-            height: 100%;
         }
     }
 
@@ -154,6 +132,23 @@ dialog:not(.transparent) {
                 background-color: var(--omm-surface);
             }
 
+            // Cover dialogs stage their content on open: once the dialog's own
+            // 180ms fade is through, the header slides in from the left, and
+            // main rises once the header has landed. `backwards` fill only, so
+            // no transform lingers once settled (it would trap fixed/anchored
+            // descendants like dropdowns). Opening re-runs it, since `display`
+            // toggles with `[open]`; closing just rides the dialog's fade.
+            // `.no-stagger` opts out (e.g. the PIN pad, needed at once).
+            &.cover:not(.no-stagger)[open] > .cover-content {
+                > header {
+                    animation: omm-cover-header-in 280ms cubic-bezier(0.2, 0, 0, 1) 160ms backwards;
+                }
+
+                > main {
+                    animation: omm-cover-main-in 340ms cubic-bezier(0.2, 0, 0, 1) 400ms backwards;
+                }
+            }
+
             @starting-style {
                 &[open]::backdrop {
                     background-color: transparent;
@@ -171,7 +166,7 @@ dialog:not(.transparent) {
         }
     }
 
-    &:not(.fullscreen, .cover) > * {
+    &:not(.cover) > * {
         padding: var(--omm-spacing);
         box-sizing: border-box;
     }
@@ -215,6 +210,20 @@ dialog:not(.transparent) {
         align-items: center;
         justify-content: end;
         gap: var(--omm-spacing);
+    }
+}
+
+@keyframes omm-cover-header-in {
+    from {
+        opacity: 0;
+        transform: translateX(-12px);
+    }
+}
+
+@keyframes omm-cover-main-in {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
     }
 }
 

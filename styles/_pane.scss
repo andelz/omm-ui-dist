@@ -1,3 +1,5 @@
+// `.dox-pane` is the old name, kept so existing consumers don't break.
+.omm-pane,
 .dox-pane {
     background-color: var(--omm-pane-surface);
     border: 1px solid var(--omm-pane-surface-outline);
