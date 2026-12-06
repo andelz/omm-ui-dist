@@ -258,6 +258,20 @@ dialog.transparent {
     }
 }
 
+// Keep scrolling inside a modal from reaching the page underneath: a swipe over
+// the backdrop, or past the end of the dialog's own content, must not scroll
+// the page. The backdrop needs `overflow: hidden` to become a scroll container
+// that honours `overscroll-behavior`. Browsers that apply it only to
+// overflowing containers still stop the chaining when the dialog scrolls.
+dialog:modal {
+    overscroll-behavior: contain;
+
+    &::backdrop {
+        overflow: hidden;
+        overscroll-behavior: contain;
+    }
+}
+
 .popup {
     width: 100%;
     margin-top: 8px;

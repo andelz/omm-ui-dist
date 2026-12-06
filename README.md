@@ -66,6 +66,26 @@ tooltip, pane, scrollbar, aria and responsive partials. Individual partials can
 be used on their own — `@use 'omm-ui/styles/tokens'` — when an app only needs the
 custom properties.
 
+`ThemeService` stores a pinned light or dark theme under `localStorage['omm.theme']`
+and sets `data-theme` on `<html>` once the app boots. To avoid a flash of the
+other theme before that, apply it in the app's `index.html`, right after
+`<meta name="theme-color">`:
+
+```html
+<script>
+  try {
+    var t = localStorage.getItem('omm.theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+    else t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.querySelector('meta[name="theme-color"]').content = t === 'light' ? '#ffffff' : '#121212';
+  } catch (e) {}
+</script>
+```
+
+An app whose Content-Security-Policy forbids inline scripts puts the same code in
+a file of its own and loads it with a plain `<script src="…">` in `<head>` — it
+still runs before the first paint. `dox` does this (`public/theme-init.js`).
+
 The UI font is set via `--omm-font-family` (default `"Google Sans Code", monospace`;
 the font itself is not bundled). Override it on `:root` in the consuming app.
 
@@ -82,7 +102,9 @@ All library keys use the `omm.ui.` prefix. `ConfirmService`'s default button lab
 moved from `dox.app.confirm.button.{confirm,reject}` to
 `omm.ui.confirm.button.{confirm,reject}`. Re-run the extraction and copy the
 existing texts over. Since 0.4.0 `<omm-toaster>` labels its close button with
-`omm.ui.toaster.dismiss` unless you pass `[dismissLabel]`.
+`omm.ui.toaster.dismiss` unless you pass `[dismissLabel]`. It also needs
+`omm.ui.toaster.region` (the stack's region name, e.g. "Notifications") and
+`omm.ui.toaster.actions-available` (appended when a toast with actions is announced).
 
 ### Locale
 

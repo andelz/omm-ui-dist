@@ -61,8 +61,15 @@ button {
     }
 }
 
-textarea {
-    overflow: hidden;
+// textarea[ommGrow] grows with its content up to 240px, then scrolls. Browsers
+// without `field-sizing` get the same from the directive's script fallback.
+// A fixed inline size keeps the box from shrinking to the typed text.
+textarea[ommGrow] {
+    field-sizing: content;
+    box-sizing: border-box;
+    inline-size: 100%;
+    max-block-size: 240px;
+    overflow-y: auto;
 }
 
 omm-select,

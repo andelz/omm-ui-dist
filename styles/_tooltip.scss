@@ -43,7 +43,11 @@ tool-tip[popover] {
   border-radius: var(--omm-corner-s);
   background: var(--_bg);
   color: var(--_color);
+  // Hoverable while open (WCAG 1.4.13); fading out, it lets the pointer through.
   pointer-events: none;
+  &:popover-open {
+    pointer-events: auto;
+  }
   user-select: none;
   will-change: filter;
   filter:
@@ -91,28 +95,33 @@ tool-tip[popover] {
   }
 }
 
-// Measures a text before it is shown: inside the tooltip, so it is laid out
-// with exactly the styles the visible text gets.
-.omm-tooltip-measure {
+// The measuring span and the labels size themselves the same way: absolutely
+// positioned at their own max-content width (capped), so neither depends on the
+// box around them. A label therefore wraps exactly like its measurement, while
+// the box is still changing size and even if the font swaps in after measuring
+// (a fixed pixel width would then wrap the text onto a second, clipped line).
+.omm-tooltip-measure,
+.omm-tooltip-label {
   position: absolute;
-  inset: 0 auto auto 0;
   box-sizing: border-box;
   inline-size: max-content;
   max-inline-size: 25ch;
   padding: inherit;
+}
+
+// Measures a text before it is shown: inside the tooltip, so it is laid out
+// with exactly the styles the visible text gets.
+.omm-tooltip-measure {
+  inset: 0 auto auto 0;
   visibility: hidden;
   pointer-events: none;
 }
 
-// Each text sits centred in the box at its measured width, so it wraps the
-// same while the box around it is still changing size.
+// Each text sits centred in the box.
 .omm-tooltip-label {
-  position: absolute;
   inset-block-start: 50%;
   left: 50%;
   translate: -50% -50%;
-  padding: inherit;
-  box-sizing: border-box;
 
   &.enter {
     animation: omm-tooltip-text-in var(--omm-spring-settle) both;
