@@ -4326,33 +4326,43 @@ var ConfirmService = class ConfirmService {
 		return new Promise((resolve) => {
 			const cLabel = opts.confirmLabel || this.translate.instant("omm.ui.confirm.button.confirm");
 			const rLabel = opts.rejectLabel || this.translate.instant("omm.ui.confirm.button.reject");
-			const escape = (s) => s.replace(/[&<>"']/g, (c) => ({
-				"&": "&amp;",
-				"<": "&lt;",
-				">": "&gt;",
-				"\"": "&quot;",
-				"'": "&#39;"
-			})[c]);
-			const dialog = document.createElement("dialog");
+			const el = (tag, attrs = {}, ...children) => {
+				const node = document.createElement(tag);
+				for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+				node.append(...children);
+				return node;
+			};
+			const dialog = el("dialog");
 			const uid = Math.random().toString(36).slice(2, 10);
 			const titleId = `confirm-title-${uid}`;
 			const messageId = `confirm-message-${uid}`;
-			const optionHtml = opts.optionLabel ? `<label class="confirm-option"><input type="checkbox" name="option"${opts.optionDefault ? " checked" : ""}> ${escape(opts.optionLabel)}</label>` : "";
 			if (opts.title) {
 				dialog.setAttribute("aria-labelledby", titleId);
 				dialog.setAttribute("aria-describedby", messageId);
 			} else dialog.setAttribute("aria-labelledby", messageId);
 			if (opts.danger) dialog.classList.add("danger");
-			dialog.innerHTML = `
-        <form method="dialog" class="confirm-dialog">
-          ${opts.title ? `<header><h2 id="${titleId}">${escape(opts.title)}</h2></header>` : ""}
-          <main><span id="${messageId}">${escape(message)}</span>${optionHtml}</main>
-          <footer>
-            <button class="tertiary" value="cancel">${escape(rLabel)}</button>
-            <button value="confirm" class="primary">${escape(cLabel)}</button>
-          </footer>
-        </form>
-      `;
+			const main = el("main", {}, el("span", { id: messageId }, message));
+			if (opts.optionLabel) {
+				const checkbox = el("input", {
+					type: "checkbox",
+					name: "option"
+				});
+				checkbox.checked = !!opts.optionDefault;
+				main.append(el("label", { class: "confirm-option" }, checkbox, ` ${opts.optionLabel}`));
+			}
+			const form = el("form", {
+				method: "dialog",
+				class: "confirm-dialog"
+			});
+			if (opts.title) form.append(el("header", {}, el("h2", { id: titleId }, opts.title)));
+			form.append(main, el("footer", {}, el("button", {
+				class: "tertiary",
+				value: "cancel"
+			}, rLabel), el("button", {
+				value: "confirm",
+				class: "primary"
+			}, cLabel)));
+			dialog.append(form);
 			document.body.appendChild(dialog);
 			dialog.showModal();
 			dialog.addEventListener("close", () => {
